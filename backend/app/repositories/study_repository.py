@@ -1,0 +1,641 @@
+"""V4.0 学习工作台数据访问层：仅参数化 SQL 与事务，不放业务逻辑。
+
+所有读写都带 user_id 条件，确保多用户数据隔离。
+"""
+
+from __future__ import annotations
+
+import json
+from contextlib import asynccontextmanager
+from datetime import datetime
+from typing import Any, Optional
+
+import aiomysql
+
+from app.core.db import get_mysql_pool
+from app.core.exceptions import ServiceUnavailableError
+
+
+def _pool() -> aiomysql.Pool:
+    pool = get_mysql_pool()
+    if pool is None:
+        raise ServiceUnavailableError("数据库暂不可用，请稍后重试")
+    return pool
+
+
+@asynccontextmanager
+async def _cursor(dict_rows: bool = True):
+    async with _pool().acquire() as conn:
+        async with conn.cursor(aiomysql.DictCursor if dict_rows else aiomysql.Cursor) as cur:
+            yield cur
+
+
+@asynccontextmanager
+async def transaction():
+    """显式事务：yield DictCursor；异常回滚。"""
+    async with _pool().acquire() as conn:
+        await conn.begin()
+        try:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                yield cur
+            await conn.commit()
+        except BaseException:
+            await conn.rollback()
+            raise
+
+
+def _loads(value: Any, default: Any) -> Any:
+    if value is None or value == "":
+        return default
+    if isinstance(value, (list, dict)):
+        return value
+    try:
+        return json.loads(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _dumps(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+# ------------------------------------------------------------------ uploaded_files
+
+
+async def find_file_by_sha(user_id: int, sha256: str) -> Optional[dict]:
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT file_id, file_name, file_type, parsed_text FROM uploaded_files "
+            "WHERE user_id = %s AND sha256 = %s AND parsed_text IS NOT NULL "
+            "ORDER BY id DESC LIMIT 1",
+            (user_id, sha256),
+        )
+        return await cur.fetchone()
+
+
+async def create_file(
+    file_id: str, user_id: int, sha256: str, file_name: str, file_type: str,
+    file_size: int, storage_path: str, parsed_text: str,
+) -> None:
+    async with _cursor() as cur:
+        await cur.execute(
+            "INSERT INTO uploaded_files (file_id, user_id, sha256, file_name, file_type, "
+            "file_size, storage_path, parsed_text) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            (file_id, user_id, sha256, file_name, file_type, file_size, storage_path, parsed_text),
+        )
+
+
+# ------------------------------------------------------------------ learning_sets / chapters
+
+
+async def create_set_with_chapters(
+    *, set_id: str, user_id: int, title: str, source_mode: str, is_starter: bool,
+    material_file_id: Optional[str], answer_file_id: Optional[str],
+    chapters: list[dict],
+) -> None:
+    """chapters: [{chapter_id, order_index, title, handout_markdown, answer_text}]"""
+    async with transaction() as cur:
+        await cur.execute(
+            "INSERT INTO learning_sets (set_id, user_id, title, source_mode, is_starter, "
+            "chapter_count, material_file_id, answer_file_id) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            (set_id, user_id, title, source_mode, int(is_starter), len(chapters),
+             material_file_id, answer_file_id),
+        )
+        for ch in chapters:
+            await cur.execute(
+                "INSERT INTO learning_chapters (chapter_id, set_id, user_id, order_index, title, "
+                "handout_markdown, answer_text) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                (ch["chapter_id"], set_id, user_id, ch["order_index"], ch["title"],
+                 ch["handout_markdown"], ch.get("answer_text")),
+            )
+
+
+async def has_starter_set(user_id: int) -> bool:
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT 1 FROM learning_sets WHERE user_id = %s AND is_starter = 1 LIMIT 1", (user_id,)
+        )
+        return (await cur.fetchone()) is not None
+
+
+async def list_sets(user_id: int) -> list[dict]:
+    async with _cursor() as cur:
+        await cur.execute(
+            """
+            SELECT s.set_id, s.title, s.source_mode, s.is_starter, s.chapter_count,
+                   s.last_studied_at, s.created_at,
+                   (SELECT COUNT(*) FROM learning_chapters c
+                     WHERE c.set_id = s.set_id AND c.extract_status = 'ready') AS ready_chapters,
+                   (SELECT COUNT(*) FROM study_review_cards r
+                     WHERE r.set_id = s.set_id AND r.user_id = s.user_id AND r.status = 'active') AS error_count
+            FROM learning_sets s
+            WHERE s.user_id = %s
+            ORDER BY COALESCE(s.last_studied_at, s.created_at) DESC, s.id DESC
+            """,
+            (user_id,),
+        )
+        return list(await cur.fetchall())
+
+
+async def get_set(user_id: int, set_id: str) -> Optional[dict]:
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT set_id, user_id, title, source_mode, is_starter, chapter_count, "
+            "last_studied_at, created_at FROM learning_sets WHERE set_id = %s AND user_id = %s",
+            (set_id, user_id),
+        )
+        return await cur.fetchone()
+
+
+async def list_chapters(user_id: int, set_id: str) -> list[dict]:
+    async with _cursor() as cur:
+        await cur.execute(
+            """
+            SELECT c.chapter_id, c.order_index, c.title, c.extract_status, c.granularity,
+                   CHAR_LENGTH(c.handout_markdown) AS char_count,
+                   (SELECT COUNT(*) FROM study_questions q
+                     WHERE q.chapter_id = c.chapter_id AND q.status = 'active') AS question_count,
+                   (SELECT COUNT(*) FROM practice_rounds r
+                     WHERE r.chapter_id = c.chapter_id AND r.status = 'completed') AS rounds_completed
+            FROM learning_chapters c
+            WHERE c.set_id = %s AND c.user_id = %s
+            ORDER BY c.order_index
+            """,
+            (set_id, user_id),
+        )
+        return list(await cur.fetchall())
+
+
+async def delete_set(user_id: int, set_id: str) -> bool:
+    async with transaction() as cur:
+        await cur.execute(
+            "DELETE FROM study_review_cards WHERE user_id = %s AND set_id = %s", (user_id, set_id)
+        )
+        await cur.execute(
+            "DELETE FROM learning_sets WHERE set_id = %s AND user_id = %s", (set_id, user_id)
+        )
+        return cur.rowcount > 0
+
+
+async def touch_set(user_id: int, set_id: str) -> None:
+    async with _cursor() as cur:
+        await cur.execute(
+            "UPDATE learning_sets SET last_studied_at = NOW() WHERE set_id = %s AND user_id = %s",
+            (set_id, user_id),
+        )
+
+
+async def get_chapter(user_id: int, chapter_id: str) -> Optional[dict]:
+    async with _cursor() as cur:
+        await cur.execute(
+            """
+            SELECT c.chapter_id, c.set_id, c.user_id, c.order_index, c.title, c.handout_markdown,
+                   c.answer_text, c.extract_status, c.extract_mode, c.granularity, c.extract_prompt,
+                   c.extract_error, c.etag_version, s.title AS set_title, s.source_mode
+            FROM learning_chapters c JOIN learning_sets s ON s.set_id = c.set_id
+            WHERE c.chapter_id = %s AND c.user_id = %s
+            """,
+            (chapter_id, user_id),
+        )
+        return await cur.fetchone()
+
+
+async def update_chapter_extract_state(
+    chapter_id: str, status: str, *, mode: Optional[str] = None, granularity: Optional[str] = None,
+    prompt: Optional[str] = None, error: Optional[str] = None,
+) -> None:
+    async with _cursor() as cur:
+        await cur.execute(
+            "UPDATE learning_chapters SET extract_status = %s, "
+            "extract_mode = COALESCE(%s, extract_mode), granularity = COALESCE(%s, granularity), "
+            "extract_prompt = COALESCE(%s, extract_prompt), extract_error = %s, "
+            "etag_version = etag_version + 1 WHERE chapter_id = %s",
+            (status, mode, granularity, prompt, error, chapter_id),
+        )
+
+
+async def claim_chapter_for_extract(chapter_id: str, user_id: int) -> bool:
+    """原子地把 outlined/failed/preview 章节置为 extracting，防重复触发。"""
+    async with _cursor() as cur:
+        await cur.execute(
+            "UPDATE learning_chapters SET extract_status = 'extracting', extract_error = NULL "
+            "WHERE chapter_id = %s AND user_id = %s AND extract_status IN ('outlined', 'failed', 'preview')",
+            (chapter_id, user_id),
+        )
+        return cur.rowcount == 1
+
+
+# ------------------------------------------------------------------ questions
+
+
+def _question_row(row: dict) -> dict:
+    row = dict(row)
+    row["rubrics"] = _loads(row.pop("rubrics_json", None), [])
+    return row
+
+
+async def replace_questions(
+    *, chapter_id: str, set_id: str, user_id: int, status: str, questions: list[dict],
+    keep_uids: bool = False,
+) -> None:
+    """用新题目替换该章节的 preview 题；confirm 时（status=active）也会归档旧 active 题。
+
+    questions: [{question_uid, order_index, stem, rubrics, standard_answer, source_anchor, source_origin}]
+    """
+    async with transaction() as cur:
+        await cur.execute(
+            "DELETE FROM study_questions WHERE chapter_id = %s AND user_id = %s AND status = 'preview'",
+            (chapter_id, user_id),
+        )
+        if status == "active":
+            uids = [q["question_uid"] for q in questions] if keep_uids else []
+            if uids:
+                placeholders = ", ".join(["%s"] * len(uids))
+                await cur.execute(
+                    "UPDATE study_questions SET status = 'archived' WHERE chapter_id = %s AND user_id = %s "
+                    f"AND status = 'active' AND question_uid NOT IN ({placeholders})",
+                    (chapter_id, user_id, *uids),
+                )
+            else:
+                await cur.execute(
+                    "UPDATE study_questions SET status = 'archived' WHERE chapter_id = %s "
+                    "AND user_id = %s AND status = 'active'",
+                    (chapter_id, user_id),
+                )
+        for q in questions:
+            await cur.execute(
+                "INSERT INTO study_questions (question_uid, chapter_id, set_id, user_id, order_index, stem, "
+                "rubrics_json, standard_answer, source_anchor, source_origin, status) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                "ON DUPLICATE KEY UPDATE order_index = VALUES(order_index), stem = VALUES(stem), "
+                "rubrics_json = VALUES(rubrics_json), standard_answer = VALUES(standard_answer), "
+                "source_anchor = VALUES(source_anchor), status = VALUES(status)",
+                (q["question_uid"], chapter_id, set_id, user_id, q["order_index"], q["stem"],
+                 _dumps(q["rubrics"]), q["standard_answer"], q.get("source_anchor") or "",
+                 q.get("source_origin") or "extracted", status),
+            )
+        if status == "active":
+            await cur.execute(
+                "UPDATE learning_chapters SET extract_status = 'ready', extract_error = NULL, "
+                "etag_version = etag_version + 1 WHERE chapter_id = %s AND user_id = %s",
+                (chapter_id, user_id),
+            )
+
+
+async def list_questions(user_id: int, chapter_id: str, status: str = "active") -> list[dict]:
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT question_uid, chapter_id, set_id, order_index, stem, rubrics_json, standard_answer, "
+            "source_anchor, source_origin FROM study_questions "
+            "WHERE chapter_id = %s AND user_id = %s AND status = %s ORDER BY order_index, id",
+            (chapter_id, user_id, status),
+        )
+        return [_question_row(r) for r in await cur.fetchall()]
+
+
+async def get_questions_by_uids(user_id: int, uids: list[str]) -> list[dict]:
+    if not uids:
+        return []
+    placeholders = ", ".join(["%s"] * len(uids))
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT question_uid, chapter_id, set_id, order_index, stem, rubrics_json, standard_answer, "
+            "source_anchor, source_origin FROM study_questions "
+            f"WHERE user_id = %s AND question_uid IN ({placeholders})",
+            (user_id, *uids),
+        )
+        rows = {r["question_uid"]: _question_row(r) for r in await cur.fetchall()}
+    return [rows[u] for u in uids if u in rows]
+
+
+# ------------------------------------------------------------------ rounds
+
+
+def _round_row(row: Optional[dict]) -> Optional[dict]:
+    if row is None:
+        return None
+    row = dict(row)
+    row["question_uids"] = _loads(row.pop("question_uids_json", None), [])
+    row["draft"] = _loads(row.pop("draft_json", None), {})
+    for key in ("total_score", "max_score"):
+        if row.get(key) is not None:
+            row[key] = float(row[key])
+    return row
+
+
+_ROUND_COLS = (
+    "round_id, chapter_id, user_id, round_number, mode, status, question_uids_json, draft_json, "
+    "total_score, max_score, wrong_count, submitted_at, completed_at, created_at"
+)
+
+
+async def list_rounds(user_id: int, chapter_id: str) -> list[dict]:
+    async with _cursor() as cur:
+        await cur.execute(
+            f"SELECT {_ROUND_COLS} FROM practice_rounds WHERE chapter_id = %s AND user_id = %s "
+            "ORDER BY round_number DESC",
+            (chapter_id, user_id),
+        )
+        return [_round_row(r) for r in await cur.fetchall()]
+
+
+async def get_round(user_id: int, round_id: str) -> Optional[dict]:
+    async with _cursor() as cur:
+        await cur.execute(
+            f"SELECT {_ROUND_COLS} FROM practice_rounds WHERE round_id = %s AND user_id = %s",
+            (round_id, user_id),
+        )
+        return _round_row(await cur.fetchone())
+
+
+async def last_completed_error_uids(user_id: int, chapter_id: str) -> Optional[set[str]]:
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT round_id FROM practice_rounds WHERE chapter_id = %s AND user_id = %s "
+            "AND status = 'completed' ORDER BY round_number DESC LIMIT 1",
+            (chapter_id, user_id),
+        )
+        row = await cur.fetchone()
+        if not row:
+            return None
+        await cur.execute(
+            "SELECT question_uid FROM study_answer_records WHERE round_id = %s AND is_error = 1",
+            (row["round_id"],),
+        )
+        return {r["question_uid"] for r in await cur.fetchall()}
+
+
+async def create_round(
+    *, round_id: str, chapter_id: str, user_id: int, mode: str, question_uids: list[str]
+) -> int:
+    async with transaction() as cur:
+        await cur.execute(
+            "SELECT COALESCE(MAX(round_number), 0) AS n FROM practice_rounds "
+            "WHERE chapter_id = %s AND user_id = %s FOR UPDATE",
+            (chapter_id, user_id),
+        )
+        number = int((await cur.fetchone())["n"]) + 1
+        await cur.execute(
+            "INSERT INTO practice_rounds (round_id, chapter_id, user_id, round_number, mode, status, "
+            "question_uids_json, draft_json) VALUES (%s, %s, %s, %s, %s, 'draft', %s, '{}')",
+            (round_id, chapter_id, user_id, number, mode, _dumps(question_uids)),
+        )
+        return number
+
+
+async def find_draft_round(user_id: int, chapter_id: str) -> Optional[dict]:
+    async with _cursor() as cur:
+        await cur.execute(
+            f"SELECT {_ROUND_COLS} FROM practice_rounds WHERE chapter_id = %s AND user_id = %s "
+            "AND status IN ('draft', 'grading') ORDER BY round_number DESC LIMIT 1",
+            (chapter_id, user_id),
+        )
+        return _round_row(await cur.fetchone())
+
+
+async def save_draft(user_id: int, round_id: str, draft: dict) -> bool:
+    async with _cursor() as cur:
+        await cur.execute(
+            "UPDATE practice_rounds SET draft_json = %s WHERE round_id = %s AND user_id = %s "
+            "AND status = 'draft'",
+            (_dumps(draft), round_id, user_id),
+        )
+        return cur.rowcount == 1
+
+
+async def mark_round_grading(user_id: int, round_id: str, draft: dict) -> bool:
+    """幂等交卷：仅 draft → grading 成功一次。"""
+    async with _cursor() as cur:
+        await cur.execute(
+            "UPDATE practice_rounds SET status = 'grading', draft_json = %s, submitted_at = NOW() "
+            "WHERE round_id = %s AND user_id = %s AND status = 'draft'",
+            (_dumps(draft), round_id, user_id),
+        )
+        return cur.rowcount == 1
+
+
+async def set_round_status(round_id: str, status: str) -> None:
+    async with _cursor() as cur:
+        await cur.execute(
+            "UPDATE practice_rounds SET status = %s WHERE round_id = %s", (status, round_id)
+        )
+
+
+async def save_answer_record(
+    *, round_id: str, question_uid: str, user_id: int, user_answer: str, checks: list[dict],
+    score: float, max_score: float, grader: str, auto_wrong: bool,
+) -> None:
+    async with _cursor() as cur:
+        await cur.execute(
+            "INSERT INTO study_answer_records (round_id, question_uid, user_id, user_answer, "
+            "rubric_checks_json, score, max_score, grader, auto_wrong, is_error) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "ON DUPLICATE KEY UPDATE user_answer = VALUES(user_answer), "
+            "rubric_checks_json = VALUES(rubric_checks_json), score = VALUES(score), "
+            "max_score = VALUES(max_score), grader = VALUES(grader), auto_wrong = VALUES(auto_wrong), "
+            "is_error = VALUES(auto_wrong) OR manual_error_flag",
+            (round_id, question_uid, user_id, user_answer, _dumps(checks), score, max_score,
+             grader, int(auto_wrong), int(auto_wrong)),
+        )
+
+
+async def complete_round(round_id: str) -> None:
+    async with _cursor() as cur:
+        await cur.execute(
+            """
+            UPDATE practice_rounds r
+            JOIN (SELECT round_id, SUM(score) s, SUM(max_score) m, SUM(is_error) w
+                    FROM study_answer_records WHERE round_id = %s GROUP BY round_id) a
+              ON a.round_id = r.round_id
+            SET r.status = 'completed', r.total_score = a.s, r.max_score = a.m,
+                r.wrong_count = a.w, r.completed_at = NOW()
+            WHERE r.round_id = %s
+            """,
+            (round_id, round_id),
+        )
+
+
+async def list_answer_records(round_id: str) -> list[dict]:
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT question_uid, user_answer, rubric_checks_json, score, max_score, grader, "
+            "auto_wrong, manual_error_flag, is_error FROM study_answer_records WHERE round_id = %s",
+            (round_id,),
+        )
+        rows = []
+        for r in await cur.fetchall():
+            r = dict(r)
+            r["checks"] = _loads(r.pop("rubric_checks_json", None), [])
+            r["score"] = float(r["score"])
+            r["max_score"] = float(r["max_score"])
+            for key in ("auto_wrong", "manual_error_flag", "is_error"):
+                r[key] = bool(r[key])
+            rows.append(r)
+        return rows
+
+
+async def set_manual_flag(user_id: int, round_id: str, question_uid: str, flagged: bool) -> Optional[bool]:
+    """返回新的 is_error；记录不存在返回 None。"""
+    async with transaction() as cur:
+        await cur.execute(
+            "SELECT auto_wrong FROM study_answer_records WHERE round_id = %s AND question_uid = %s "
+            "AND user_id = %s FOR UPDATE",
+            (round_id, question_uid, user_id),
+        )
+        row = await cur.fetchone()
+        if row is None:
+            return None
+        is_error = bool(row["auto_wrong"]) or flagged
+        await cur.execute(
+            "UPDATE study_answer_records SET manual_error_flag = %s, is_error = %s "
+            "WHERE round_id = %s AND question_uid = %s",
+            (int(flagged), int(is_error), round_id, question_uid),
+        )
+        await cur.execute(
+            "UPDATE practice_rounds SET wrong_count = (SELECT COALESCE(SUM(is_error), 0) "
+            "FROM study_answer_records WHERE round_id = %s) WHERE round_id = %s",
+            (round_id, round_id),
+        )
+        return is_error
+
+
+# ------------------------------------------------------------------ review cards
+
+
+def _card_row(row: Optional[dict]) -> Optional[dict]:
+    if row is None:
+        return None
+    row = dict(row)
+    row["ease_factor"] = float(row["ease_factor"])
+    return row
+
+
+async def get_card(user_id: int, question_uid: str, cur=None) -> Optional[dict]:
+    sql = (
+        "SELECT user_id, question_uid, chapter_id, set_id, repetition, interval_days, ease_factor, "
+        "good_streak, status, next_review_at, last_reviewed_at FROM study_review_cards "
+        "WHERE user_id = %s AND question_uid = %s"
+    )
+    if cur is not None:
+        await cur.execute(sql + " FOR UPDATE", (user_id, question_uid))
+        return _card_row(await cur.fetchone())
+    async with _cursor() as c:
+        await c.execute(sql, (user_id, question_uid))
+        return _card_row(await c.fetchone())
+
+
+async def upsert_card(cur, *, user_id: int, question_uid: str, chapter_id: str, set_id: str,
+                      state: dict) -> None:
+    await cur.execute(
+        "INSERT INTO study_review_cards (user_id, question_uid, chapter_id, set_id, repetition, "
+        "interval_days, ease_factor, good_streak, status, next_review_at, last_reviewed_at) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+        "ON DUPLICATE KEY UPDATE repetition = VALUES(repetition), interval_days = VALUES(interval_days), "
+        "ease_factor = VALUES(ease_factor), good_streak = VALUES(good_streak), status = VALUES(status), "
+        "next_review_at = VALUES(next_review_at), last_reviewed_at = VALUES(last_reviewed_at)",
+        (user_id, question_uid, chapter_id, set_id, state["repetition"], state["interval_days"],
+         state["ease_factor"], state["good_streak"], state["status"], state["next_review_at"],
+         state.get("last_reviewed_at")),
+    )
+
+
+async def list_due_cards(user_id: int, now: datetime, limit: int = 50) -> list[dict]:
+    async with _cursor() as cur:
+        await cur.execute(
+            """
+            SELECT r.question_uid, r.chapter_id, r.set_id, r.next_review_at, r.repetition,
+                   q.stem, c.title AS chapter_title, s.title AS set_title
+            FROM study_review_cards r
+            JOIN study_questions q ON q.question_uid = r.question_uid
+            JOIN learning_chapters c ON c.chapter_id = r.chapter_id
+            JOIN learning_sets s ON s.set_id = r.set_id
+            WHERE r.user_id = %s AND r.status = 'active' AND r.next_review_at <= %s
+            ORDER BY r.next_review_at, r.id
+            LIMIT %s
+            """,
+            (user_id, now, limit),
+        )
+        return list(await cur.fetchall())
+
+
+async def review_summary(user_id: int, now: datetime) -> dict:
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT "
+            "COALESCE(SUM(status = 'active' AND next_review_at <= %s), 0) AS due, "
+            "COALESCE(SUM(status = 'active'), 0) AS active, "
+            "COALESCE(SUM(status = 'mastered'), 0) AS mastered "
+            "FROM study_review_cards WHERE user_id = %s",
+            (now, user_id),
+        )
+        row = await cur.fetchone() or {}
+        return {k: int(row.get(k) or 0) for k in ("due", "active", "mastered")}
+
+
+async def recent_drafts(user_id: int, limit: int = 5) -> list[dict]:
+    async with _cursor() as cur:
+        await cur.execute(
+            """
+            SELECT r.round_id, r.round_number, r.status, r.updated_at, c.chapter_id, c.title AS chapter_title,
+                   s.set_id, s.title AS set_title
+            FROM practice_rounds r
+            JOIN learning_chapters c ON c.chapter_id = r.chapter_id
+            JOIN learning_sets s ON s.set_id = c.set_id
+            WHERE r.user_id = %s AND r.status IN ('draft', 'grading')
+            ORDER BY r.updated_at DESC LIMIT %s
+            """,
+            (user_id, limit),
+        )
+        return list(await cur.fetchall())
+
+
+# ------------------------------------------------------------------ tasks
+
+
+async def create_task(task_id: str, user_id: int, task_type: str, target_id: str, total: int) -> None:
+    async with _cursor() as cur:
+        await cur.execute(
+            "INSERT INTO study_tasks (task_id, user_id, task_type, target_id, status, progress_total, "
+            "stage_message) VALUES (%s, %s, %s, %s, 'pending', %s, '排队中')",
+            (task_id, user_id, task_type, target_id, total),
+        )
+
+
+async def update_task(
+    task_id: str, *, status: Optional[str] = None, done: Optional[int] = None,
+    total: Optional[int] = None, message: Optional[str] = None, error: Optional[str] = None,
+) -> None:
+    async with _cursor() as cur:
+        await cur.execute(
+            "UPDATE study_tasks SET status = COALESCE(%s, status), progress_done = COALESCE(%s, progress_done), "
+            "progress_total = COALESCE(%s, progress_total), stage_message = COALESCE(%s, stage_message), "
+            "error_message = COALESCE(%s, error_message) WHERE task_id = %s",
+            (status, done, total, message, (error or None) and error[:500], task_id),
+        )
+
+
+async def get_task(user_id: int, task_id: str) -> Optional[dict]:
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT task_id, task_type, target_id, status, progress_done, progress_total, stage_message, "
+            "error_message FROM study_tasks WHERE task_id = %s AND user_id = %s",
+            (task_id, user_id),
+        )
+        return await cur.fetchone()
+
+
+# ------------------------------------------------------------------ user prefs
+
+
+async def get_default_granularity(user_id: int) -> str:
+    async with _cursor() as cur:
+        await cur.execute("SELECT default_granularity FROM users WHERE id = %s", (user_id,))
+        row = await cur.fetchone()
+        return (row or {}).get("default_granularity") or "medium"
+
+
+async def set_default_granularity(user_id: int, value: str) -> None:
+    async with _cursor() as cur:
+        await cur.execute(
+            "UPDATE users SET default_granularity = %s WHERE id = %s", (value, user_id)
+        )
