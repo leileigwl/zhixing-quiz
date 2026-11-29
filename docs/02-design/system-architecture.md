@@ -73,6 +73,8 @@ zhixingkuaishu/
 
 > 延续现有「不使用 Alembic，启动由 `init_mysql()` + `INFORMATION_SCHEMA` 幂等迁移」机制。V4.0 核心业务围绕下列 **9 张主表**（既有 `users`、`subscribe_quotas` 与通用任务表保留演化；原 V2/V3 强耦合客观题/自由出题的表 `domains`、`user_knowledge_mastery`、`quiz_sessions`、`reports`、`image_generation_logs` 将在 Slice 4 确认下线/归档）：
 
+> **并存期命名（Slice 1 实施，2026-11-29）**：V2 旧表 `questions` / `answer_records` / `review_cards` 仍在线上使用，`CREATE TABLE IF NOT EXISTS` 会静默复用旧结构，因此 V4 落库为 **`study_questions` / `study_answer_records` / `study_review_cards` / `study_tasks`**（`async_tasks` 同理），并新增 `users.starter_seeded`（《学习方法指南》只预置一次）。Slice 4 下线 V2 后再评估是否改回无前缀名。
+
 | 表名 | 核心用途 | 关键字段与索引 |
 |---|---|---|
 | `users` | 用户档案、邮箱账号、全局默认拆题偏好 | `id`, `UNIQUE(openid)`, `UNIQUE(email)`, `nickname`, `avatar_url`, `default_granularity` (`coarse/medium/fine`), `streak_days`, `last_active_date` |
@@ -88,6 +90,8 @@ zhixingkuaishu/
 ---
 
 ## 3. 核心 REST API 契约表（前缀 `/api/v1`）
+
+> **并存期路由前缀（Slice 1 实施）**：V2 已占用 `/reviews/due` 等路径，V4 接口统一挂在 **`/api/v1/study/*`** 下（如 `/api/v1/study/sets/import`、`/api/v1/study/reviews/due`），下表路径均需加 `/study` 前缀。额外接口：`POST /study/chapters/{id}/preview/confirm`（原样确认）、`GET|PUT /study/preferences`（默认颗粒度）、`GET /study/rounds/{id}`（恢复轮次）。Anki 单题采用**两步式**：先 `grade-and-settle` 不带 `rating` 拿批改与 `suggested_rating`，再带 `rating` 结算 SM-2。
 
 ### 3.1 身份与用户偏好（复用并精简）
 - `POST /auth/email/send-code`、`POST /auth/email/verify`、`POST /user/dev-login`（非生产）、`GET /health`：沿用现有契约与限流。
