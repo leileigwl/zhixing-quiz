@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api.v1.routes import auth, health, knowledge, mastery, quiz, report, reviews, user
+from app.api.v1.routes import auth, health, knowledge, mastery, quiz, report, reviews, study, user
 from app.core.config import get_settings
 from app.core.db import close_mysql_pool, init_mysql, recover_stale_jobs
 from app.core.exceptions import (
@@ -92,6 +92,7 @@ app.include_router(auth.router, prefix="/api/v1")
 app.include_router(knowledge.router, prefix="/api/v1")
 app.include_router(mastery.router, prefix="/api/v1")
 app.include_router(reviews.router, prefix="/api/v1")
+app.include_router(study.router, prefix="/api/v1")
 
 
 # 全局异常处理

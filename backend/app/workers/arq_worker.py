@@ -113,6 +113,25 @@ async def job_prewarm_domain_quiz(ctx: dict, user_id: int, domain_id: int) -> bo
     return await quiz_service.generate_and_cache_prewarm_quiz(user_id=user_id, domain_id=domain_id)
 
 
+async def job_study_extract(
+    ctx: dict, task_id: str, user_id: int, chapter_id: str, mode: str, granularity: str,
+    requirements: str,
+) -> bool:
+    """V4.0：章节双轨拆题（忠实抽取 / 原文锚定拆解），结果进入解析预览。"""
+    from app.services import study_service
+
+    await study_service.run_extract_job(task_id, user_id, chapter_id, mode, granularity, requirements)
+    return True
+
+
+async def job_study_grade(ctx: dict, task_id: str, user_id: int, round_id: str) -> bool:
+    """V4.0：整章交卷后按采分点批量批改。"""
+    from app.services import study_service
+
+    await study_service.run_grade_job(task_id, user_id, round_id)
+    return True
+
+
 class WorkerSettings:
     functions = [
         job_generate_quiz,
@@ -120,6 +139,8 @@ class WorkerSettings:
         job_generate_report,
         job_activate_review_reminder,
         job_prewarm_domain_quiz,
+        job_study_extract,
+        job_study_grade,
     ]
     cron_jobs = [
         cron(cron_sweep_due_reviews, minute=0, second=0, run_at_startup=False),

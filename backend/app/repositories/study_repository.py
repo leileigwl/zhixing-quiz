@@ -110,6 +110,15 @@ async def create_set_with_chapters(
             )
 
 
+async def claim_starter_seed(user_id: int) -> bool:
+    """原子占位：每个用户只预置一次《学习方法指南》。"""
+    async with _cursor() as cur:
+        await cur.execute(
+            "UPDATE users SET starter_seeded = 1 WHERE id = %s AND starter_seeded = 0", (user_id,)
+        )
+        return cur.rowcount == 1
+
+
 async def has_starter_set(user_id: int) -> bool:
     async with _cursor() as cur:
         await cur.execute(
@@ -549,7 +558,7 @@ async def list_due_cards(user_id: int, now: datetime, limit: int = 50) -> list[d
             JOIN study_questions q ON q.question_uid = r.question_uid
             JOIN learning_chapters c ON c.chapter_id = r.chapter_id
             JOIN learning_sets s ON s.set_id = r.set_id
-            WHERE r.user_id = %s AND r.status = 'active' AND r.next_review_at <= %s
+            WHERE r.user_id = %s AND r.status = 'active' AND q.status = 'active' AND r.next_review_at <= %s
             ORDER BY r.next_review_at, r.id
             LIMIT %s
             """,

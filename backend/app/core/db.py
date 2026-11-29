@@ -497,6 +497,7 @@ COLUMN_MIGRATIONS: Final[list[tuple[str, str, str]]] = [
     ("quiz_sessions", "source_review_card_ids_json", "JSON NULL"),
     ("users", "email", "VARCHAR(254) NULL"),
     ("users", "default_granularity", "VARCHAR(10) NOT NULL DEFAULT 'medium'"),
+    ("users", "starter_seeded", "TINYINT(1) NOT NULL DEFAULT 0"),
 ]
 
 # 幂等补充存量表索引：(表, 索引名, 索引定义)；须排在 COLUMN_MIGRATIONS 之后执行
