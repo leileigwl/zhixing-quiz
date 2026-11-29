@@ -285,7 +285,7 @@ export function logout() {
   void Promise.resolve(Taro.reLaunch({ url: LOGIN_PAGE_URL })).catch(() => undefined)
 }
 
-async function ensureAuthToken(): Promise<string> {
+export async function ensureAuthToken(): Promise<string> {
   if (!getToken()) {
     const loggedIn = await ensureLogin()
     if (!loggedIn || !getToken()) {

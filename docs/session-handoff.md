@@ -1,6 +1,25 @@
 # Session handoff：交接清单
 
-> 最后更新：2026-11-26 03:10 CST（**V3.0 进行中**：分支 `feat/v30-landing-visual`，未合并）
+> 最后更新：2026-11-29 22:40 CST（**V4.0 Slice 1 进行中**：分支 `feat/v40-workbench-backend`，仅本地提交，未 push）
+
+## 当前进度（V4.0 纯学习工作台 · Slice 1 后端核心 + 前端服务层 · 2026-11-29）
+
+- [x] Stage 0：PRODUCT / ARCHITECTURE / PRD / system-architecture + `v40-learning-workbench.html` 原型已提交（**原型仍待用户确认**，按原型门控 `frontend/pages` 未动）。
+- [x] OpenSpec：`openspec/changes/v4-slice1-study-core-backend/`（proposal / design / spec / tasks + 实施记录）。
+- [x] 后端（TDD，先 Red 后 Green）：8 张 V4 新表（`study_` 前缀与 V2 并存）、`users.default_granularity` / `starter_seeded`；章节切分、自带题库确定性解析、采分点确定性计分、单题 SM-2（3 次 good 毕业）、分轮/双触发重错、《学习方法指南》预置、Provider 无关 `StudyLLM` + 双轨 Prompt、锚点对齐、无模型启发式兜底批改；`/api/v1/study/*` 路由（JWT 归属、ETag 304、防剧透、限流）；ARQ `job_study_extract` / `job_study_grade`。
+- [x] 前端服务层（无页面）：`src/services/study/{types,studyApi,draftStore,reviewModel}.ts` + 11 条单测（双层草稿合并/节流、任务轮询、导入 4010 重试）。
+- [x] 本地 compose 改为热重载（api --reload / worker --watch / web Taro dev / chroma 走 `--profile vector`，不再读生产 `backend/.env`，开发配置用 `backend/.env.dev`）；CI backend job 接 MySQL 8 service 跑真实契约测试。
+
+**实际执行**：`uv run ruff check app tests` 通过；`uv run pytest -q` → 327 passed / 4 skipped；带 `ZQ_IT_MYSQL_HOST`（沙箱 MariaDB 11.8）→ **331 passed**；前端 `pnpm typecheck` 通过、eslint 无报错、`pnpm test:coverage` 29 files / 265 passed（lines 90.6）。沙箱用 uvicorn + arq worker + Redis 实跑：dev-login → 指南预置 → 配对导入 → ARQ 抽取任务 completed。
+**未实机验证**：Mac Docker Compose 实际启动（沙箱无 Docker，只做了 YAML 校验）；真实 LLM 拆题/批改（无 key，仅 Fake LLM）；MySQL 8.0（沙箱为 MariaDB）；`build:h5` / `build:weapp` / e2e 本轮未跑（未改页面）。
+
+**下一步**：
+1. 用户确认 V4.0 原型 → Slice 2 前端页面（今日 / 学习集 / 导入+解析预览 / 章节工作台 / 复盘 / Anki）接 `services/study`。
+2. Slice 2 后端补：讲义 Redis 缓存、到期复习提醒 cron、真实 LLM 黄金样本 `tests/evals/`。
+3. Slice 4：V2 旧表与旧路由下线；评估去掉 `study_` 前缀。
+4. 推 GitHub 前：`git push origin feat/v40-workbench-backend` 并开 PR（需用户授权）。
+
+---
 
 ## 当前进度（V3.0 门头页 + 彩色视觉 + iPad 排布 + 备案贴底 · 2026-11-26 · 进行中）
 
