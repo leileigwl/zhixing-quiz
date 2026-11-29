@@ -288,6 +288,192 @@ SCHEMA_STATEMENTS: Final[list[str]] = [
     """,
 ]
 
+# ------------------------------------------------------------------ V4.0 学习工作台（与 V2 表并存，Slice 4 再下线旧表）
+_V4_TABLE_OPTS = "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+
+V4_SCHEMA_STATEMENTS: Final[list[str]] = [
+    f"""
+    CREATE TABLE IF NOT EXISTS uploaded_files (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        file_id VARCHAR(64) NOT NULL,
+        user_id BIGINT UNSIGNED NOT NULL,
+        sha256 CHAR(64) NOT NULL,
+        file_name VARCHAR(255) NOT NULL,
+        file_type VARCHAR(10) NOT NULL,
+        file_size INT NOT NULL DEFAULT 0,
+        storage_path VARCHAR(500) NOT NULL DEFAULT '',
+        parsed_text LONGTEXT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uk_uploaded_files_file_id (file_id),
+        KEY idx_uploaded_files_user_sha (user_id, sha256),
+        CONSTRAINT fk_uploaded_files_user_id FOREIGN KEY (user_id) REFERENCES users (id)
+            ON DELETE CASCADE ON UPDATE CASCADE
+    ) {_V4_TABLE_OPTS}
+    """,
+    f"""
+    CREATE TABLE IF NOT EXISTS learning_sets (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        set_id VARCHAR(64) NOT NULL,
+        user_id BIGINT UNSIGNED NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        source_mode VARCHAR(20) NOT NULL DEFAULT 'single_article',
+        is_starter TINYINT(1) NOT NULL DEFAULT 0,
+        chapter_count INT NOT NULL DEFAULT 0,
+        material_file_id VARCHAR(64) NULL,
+        answer_file_id VARCHAR(64) NULL,
+        last_studied_at DATETIME NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uk_learning_sets_set_id (set_id),
+        KEY idx_learning_sets_user_studied (user_id, last_studied_at),
+        CONSTRAINT fk_learning_sets_user_id FOREIGN KEY (user_id) REFERENCES users (id)
+            ON DELETE CASCADE ON UPDATE CASCADE
+    ) {_V4_TABLE_OPTS}
+    """,
+    f"""
+    CREATE TABLE IF NOT EXISTS learning_chapters (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        chapter_id VARCHAR(64) NOT NULL,
+        set_id VARCHAR(64) NOT NULL,
+        user_id BIGINT UNSIGNED NOT NULL,
+        order_index INT NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        handout_markdown LONGTEXT NOT NULL,
+        answer_text LONGTEXT NULL,
+        extract_status VARCHAR(16) NOT NULL DEFAULT 'outlined',
+        extract_mode VARCHAR(16) NULL,
+        granularity VARCHAR(10) NULL,
+        extract_prompt VARCHAR(500) NULL,
+        extract_error VARCHAR(500) NULL,
+        etag_version INT NOT NULL DEFAULT 1,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uk_learning_chapters_chapter_id (chapter_id),
+        UNIQUE KEY uk_learning_chapters_set_order (set_id, order_index),
+        KEY idx_learning_chapters_user (user_id),
+        CONSTRAINT fk_learning_chapters_set_id FOREIGN KEY (set_id) REFERENCES learning_sets (set_id)
+            ON DELETE CASCADE ON UPDATE CASCADE
+    ) {_V4_TABLE_OPTS}
+    """,
+    f"""
+    CREATE TABLE IF NOT EXISTS study_questions (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        question_uid VARCHAR(96) NOT NULL,
+        chapter_id VARCHAR(64) NOT NULL,
+        set_id VARCHAR(64) NOT NULL,
+        user_id BIGINT UNSIGNED NOT NULL,
+        order_index INT NOT NULL DEFAULT 0,
+        stem TEXT NOT NULL,
+        rubrics_json JSON NOT NULL,
+        standard_answer MEDIUMTEXT NOT NULL,
+        source_anchor TEXT NULL,
+        source_origin VARCHAR(24) NOT NULL DEFAULT 'extracted',
+        status VARCHAR(12) NOT NULL DEFAULT 'preview',
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uk_study_questions_uid (question_uid),
+        KEY idx_study_questions_chapter (chapter_id, status, order_index),
+        CONSTRAINT fk_study_questions_chapter_id FOREIGN KEY (chapter_id)
+            REFERENCES learning_chapters (chapter_id) ON DELETE CASCADE ON UPDATE CASCADE
+    ) {_V4_TABLE_OPTS}
+    """,
+    f"""
+    CREATE TABLE IF NOT EXISTS practice_rounds (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        round_id VARCHAR(64) NOT NULL,
+        chapter_id VARCHAR(64) NOT NULL,
+        user_id BIGINT UNSIGNED NOT NULL,
+        round_number INT NOT NULL,
+        mode VARCHAR(16) NOT NULL DEFAULT 'full',
+        status VARCHAR(12) NOT NULL DEFAULT 'draft',
+        question_uids_json JSON NOT NULL,
+        draft_json MEDIUMTEXT NULL,
+        total_score DECIMAL(8, 2) NULL,
+        max_score DECIMAL(8, 2) NULL,
+        wrong_count INT NOT NULL DEFAULT 0,
+        submitted_at DATETIME NULL,
+        completed_at DATETIME NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uk_practice_rounds_round_id (round_id),
+        UNIQUE KEY uk_practice_rounds_number (chapter_id, user_id, round_number),
+        CONSTRAINT fk_practice_rounds_chapter_id FOREIGN KEY (chapter_id)
+            REFERENCES learning_chapters (chapter_id) ON DELETE CASCADE ON UPDATE CASCADE
+    ) {_V4_TABLE_OPTS}
+    """,
+    f"""
+    CREATE TABLE IF NOT EXISTS study_answer_records (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        round_id VARCHAR(64) NOT NULL,
+        question_uid VARCHAR(96) NOT NULL,
+        user_id BIGINT UNSIGNED NOT NULL,
+        user_answer MEDIUMTEXT NULL,
+        rubric_checks_json JSON NULL,
+        score DECIMAL(8, 2) NOT NULL DEFAULT 0,
+        max_score DECIMAL(8, 2) NOT NULL DEFAULT 0,
+        grader VARCHAR(16) NOT NULL DEFAULT 'llm',
+        auto_wrong TINYINT(1) NOT NULL DEFAULT 0,
+        manual_error_flag TINYINT(1) NOT NULL DEFAULT 0,
+        is_error TINYINT(1) NOT NULL DEFAULT 0,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uk_study_answer_round_q (round_id, question_uid),
+        KEY idx_study_answer_user (user_id),
+        CONSTRAINT fk_study_answer_round_id FOREIGN KEY (round_id)
+            REFERENCES practice_rounds (round_id) ON DELETE CASCADE ON UPDATE CASCADE
+    ) {_V4_TABLE_OPTS}
+    """,
+    f"""
+    CREATE TABLE IF NOT EXISTS study_review_cards (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        user_id BIGINT UNSIGNED NOT NULL,
+        question_uid VARCHAR(96) NOT NULL,
+        chapter_id VARCHAR(64) NOT NULL,
+        set_id VARCHAR(64) NOT NULL,
+        repetition INT NOT NULL DEFAULT 0,
+        interval_days INT NOT NULL DEFAULT 1,
+        ease_factor DECIMAL(5, 3) NOT NULL DEFAULT 2.500,
+        good_streak INT NOT NULL DEFAULT 0,
+        status VARCHAR(12) NOT NULL DEFAULT 'active',
+        next_review_at DATETIME NOT NULL,
+        last_reviewed_at DATETIME NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uk_study_review_user_q (user_id, question_uid),
+        KEY idx_study_review_due (user_id, status, next_review_at),
+        CONSTRAINT fk_study_review_question FOREIGN KEY (question_uid)
+            REFERENCES study_questions (question_uid) ON DELETE CASCADE ON UPDATE CASCADE
+    ) {_V4_TABLE_OPTS}
+    """,
+    f"""
+    CREATE TABLE IF NOT EXISTS study_tasks (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        task_id VARCHAR(64) NOT NULL,
+        user_id BIGINT UNSIGNED NOT NULL,
+        task_type VARCHAR(20) NOT NULL,
+        target_id VARCHAR(64) NOT NULL,
+        status VARCHAR(12) NOT NULL DEFAULT 'pending',
+        progress_done INT NOT NULL DEFAULT 0,
+        progress_total INT NOT NULL DEFAULT 0,
+        stage_message VARCHAR(255) NOT NULL DEFAULT '',
+        error_message VARCHAR(500) NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uk_study_tasks_task_id (task_id),
+        KEY idx_study_tasks_user_status (user_id, status)
+    ) {_V4_TABLE_OPTS}
+    """,
+]
+
+SCHEMA_STATEMENTS.extend(V4_SCHEMA_STATEMENTS)
+
+
 
 # 注意保持前 5 项顺序，以兼容既有迁移顺序约定及新增 V2 幂等扩展列
 COLUMN_MIGRATIONS: Final[list[tuple[str, str, str]]] = [
@@ -310,6 +496,7 @@ COLUMN_MIGRATIONS: Final[list[tuple[str, str, str]]] = [
     ("quiz_tasks", "domain_id", "BIGINT UNSIGNED NULL"),
     ("quiz_sessions", "source_review_card_ids_json", "JSON NULL"),
     ("users", "email", "VARCHAR(254) NULL"),
+    ("users", "default_granularity", "VARCHAR(10) NOT NULL DEFAULT 'medium'"),
 ]
 
 # 幂等补充存量表索引：(表, 索引名, 索引定义)；须排在 COLUMN_MIGRATIONS 之后执行
