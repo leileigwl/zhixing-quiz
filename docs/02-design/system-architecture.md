@@ -1,174 +1,141 @@
-# 知行快刷｜系统架构、目录结构与接口设计
+# 知行快刷｜V4.0 系统架构、数据模型与接口契约设计
 
-> 本文档为 [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md) 的 V2.0 工程细化说明书，包含完整文件树、MySQL 12 表结构、REST API 契约（含知识掌握图谱与 SM-2 错题复习端点）与并发安全加固细节。
+> 本文档为 [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md) 的 V4.0 工程细化说明书，对应 V4.0 纯主观学习工作台的目标代码树、MySQL 核心表结构、REST API 契约、三级缓存与四角色多 Agent 协同协议。  
+> 历史 V2/V3 设计参考已留档于 [`v2-architecture-and-rationale.md`](v2-architecture-and-rationale.md) 与 `openspec/changes/archive/`。
 
 ---
 
-## 1. 目标仓库完整目录树
+## 1. V4.0 目标仓库核心目录结构
 
 ```text
-/Users/leileigwl/Work/Learn/new/zhixing-quiz/
-├── AGENTS.md                           # AI 工作规则总入口（先读谁、怎么改、何时问、如何交接）
-├── README.md                           # 项目简介、本地与 Docker 启动命令、文档索引
-├── .gitignore                          # 排除 .venv, .env, data/, node_modules, dist/
-├── docker-compose.yml                  # V2 一键编排：mysql:8.0 + redis:7-alpine + chroma(:8001) + api(--workers 2) + worker(arq)
+zhixingkuaishu/
+├── AGENTS.md                               # 唯一工作规则入口（质量闸门 / 原型门控 / 交接）
+├── docker-compose.yml                      # Mac 本地全栈热重载编排（mysql+redis+api+worker+web，chroma 走 --profile vector）
+├── deploy/docker-compose.prod.yml          # 生产单机部署编排（与本地开发隔离）
+├── openspec/                               # SDD 规格真源（4 期垂直切片 Change）
 │
 ├── docs/
-│   ├── PRODUCT.md                      # 产品边界宪法（包含项 / 排除项 / 核心操作）
-│   ├── ARCHITECTURE.md                 # 技术与安全约束（部署图 / 分层 / 禁引入清单）
-│   ├── session-handoff.md              # 连续性交接清单（每轮更新进度、真实校验结果与下一步）
-│   ├── 01-product/
-│   │   └── PRD.md                      # 详细产品需求文档
-│   ├── 02-design/
-│   │   ├── system-architecture.md      # 本文档：完整工程目录、DB/API 契约
-│   │   ├── v2-architecture-and-rationale.md # V2 技术选型白皮书
-│   │   ├── v2-ui-design-system.md      # MOVEPOP 方案 B 视觉与组件规范
-│   │   └── prototypes/
-│   │       └── v2-editorial-3palettes.html # 三套高净度交互定调原型
-│   └── 99-archive/                     # 过时资料归档
+│   ├── PRODUCT.md                          # V4.0 产品边界宪法
+│   ├── ARCHITECTURE.md                     # V4.0 技术与安全约束
+│   ├── session-handoff.md                  # 连续性交接清单
+│   ├── 01-product/PRD.md                   # V4.0 详细产品需求
+│   └── 02-design/
+│       ├── system-architecture.md          # 本文档：目标结构、DB/API 契约与多 Agent 协同规范
+│       └── prototypes/v40-learning-workbench.html  # V4.0 交互原型（先确认再改前端）
 │
-├── backend/                            # Python 3.12 后端服务（uv 管理）
-│   ├── pyproject.toml                  # 依赖声明（含 redis / arq）、pytest 与 ruff 配置
-│   ├── uv.lock                         # uv 锁定精确版本号
-│   ├── Dockerfile                      # 基于 uv / python:3.12-slim 的多 Worker/ARQ/Chroma 镜像
-│   ├── .env.example                    # 完整环境变量模板（含 Redis/Chroma/ARQ/微信订阅模板 ID）
-│   ├── scripts/
-│   │   └── init_mysql.py               # 手动建库建表入口
-│   ├── tests/                          # Pytest 测试集（含 V2 自适应/SM-2/LCEL/Lua限流单测）
+├── backend/                                # Python 3.12 + uv + FastAPI + ARQ
+│   ├── tests/                              # 日常 TDD 单测/契约测试（Mock DB + Fake LLM）
+│   ├── tests/evals/                        # 按需手工真实大模型黄金样本集评估（-m llm_eval）
 │   └── app/
-│       ├── main.py                     # FastAPI 入口：安全自检、MySQL/Redis/ARQ 生命周期、全路由挂载
-│       ├── workers/
-│       │   └── arq_worker.py           # 独立 ARQ Worker + 每小时 Cron 复习扫表
 │       ├── api/v1/routes/
-│       │   ├── health.py               # GET /api/v1/health
-│       │   ├── user.py                 # login / dev-login / profile / quizzes
-│       │   ├── auth.py                 # email/send-code · email/verify（H5 邮箱验证码登录）
-│       │   ├── knowledge.py            # documents CRUD + status
-│       │   ├── quiz.py                 # generate / generate/async / task/{task_id} / {quiz_id}/images
-│       │   ├── report.py               # submit / {quiz_id} / generate
-│       │   ├── mastery.py              # GET /api/v1/mastery/overview
-│       │   └── reviews.py              # GET /reviews/due + POST /reviews/mark + POST /reviews/subscribe
-│       ├── core/
-│       │   ├── config.py               # Settings + validate_runtime_security()
-│       │   ├── db.py                   # aiomysql 连接池、GET_LOCK、12 表 DDL/回填、recover_stale_jobs()
-│       │   ├── redis_client.py         # Redis 异步连接池、ARQ Pool、60s JSON 缓存
-│       │   ├── auth.py                 # HS256 JWT 签发、解析、get_current_user
-│       │   ├── rate_limit.py           # Redis Lua 原子滑动窗口限流器（离线降级本地）
-│       │   ├── security.py             # 敏感词过滤
-│       │   └── exceptions.py           # 统一业务异常
-│       ├── models/                     # Pydantic v2 请求与响应模型（含 mastery.py）
-│       ├── llm/                        # 大模型调用层（extract_json_object / langchain_factory）
-│       ├── prompts/                    # V2 Prompt 模板层
-│       ├── repositories/               # MySQL 异步 SQL 与 FOR UPDATE 事务仓储（含 mastery_repository）
-│       └── services/                   # 业务编排（含 adaptive/domain_classifier/mastery/review/LCEL rag&search）
+│       │   ├── health.py                   # GET /health
+│       │   ├── auth.py                     # 邮箱验证码发码 / 登录校验
+│       │   ├── user.py                     # profile / avatar / dev-login / default-granularity
+│       │   ├── sets.py                     # 学习集列表、单/双文件上传、目录切分、《学习方法指南》初始化
+│       │   ├── chapters.py                 # 章节正文(ETag 304)、按需触发AI拆题、解析预览确认/编辑
+│       │   ├── rounds.py                   # 章节练习轮次、草稿自动保存、整章交卷批量批改、复盘对照、标重错
+│       │   └── reviews.py                  # Anki 全局待复习队列、单题批改结算 SM-2、订阅配额
+│       ├── llm/                            # Provider 无关 AI 调用接口、Extraction/Rubric 容错解析
+│       ├── prompts/                        # 双轨拆题（忠实抽取 vs 原文锚定粗/中/细）+ 纯采分点打勾批改 Prompt
+│       ├── services/
+│       │   ├── document_loader_service.py  # .pdf/.docx/.md/.txt 安全解析 + SHA-256 去重
+│       │   ├── outline_splitter_service.py # 本地秒级目录骨架切分器（PDF书签/MD标题/Word/正则）
+│       │   ├── extraction_service.py       # 双轨 AI 抽取/拆解编排 + 预览确认入库
+│       │   ├── grading_service.py          # 纯采分点打勾批改 + 极简上下文拼装
+│       │   ├── round_service.py            # 分轮存档 + 双层草稿 + 双触发重错
+│       │   ├── review_service.py           # 单题 SM-2 调度引擎与全局 Anki 混刷队列
+│       │   ├── starter_guide_service.py    # 新用户预置《学习方法指南》学习集生成
+│       │   └── vector_adapter.py           # 可插拔 VectorIndexAdapter（可选异步索引，不阻塞主流程）
+│       └── repositories/                   # aiomysql 参数化 SQL 与 FOR UPDATE 事务层
 │
-└── frontend/                           # Taro 4 + React 18 + TS（MOVEPOP 方案 B）
-    ├── config/                         # dist-h5(hash) 与 dist(weapp) 双输出隔离
+└── frontend/                               # Taro 4 + React 18 + NutUI-React-Taro（H5 主端）
+    ├── e2e/                                # Playwright H5 端到端全链路测试（390 / 820 / 1440）
     └── src/
-        ├── custom-tab-bar/             # 微信小程序端自定义悬浮黑曜石胶囊 Dock
-        ├── components/                 # FloatingDock / GeometricProp / RetentionCurveCanvas / SevenDayRhythmBar
-        ├── services/                   # api.ts / quizSessionStore.ts / v2Adapters.ts
-        └── pages/                      # index / knowledge / mastery / profile / quiz / report
+        ├── components/                     # 复用外壳：ResponsiveNav / FloatingDock / SideNav / EmptyState / IcpFooter / BackgroundTaskPill
+        ├── components/workbench/           # V4.0 领域复用组件：MarkdownRenderer / RubricChecklist / DraftTextarea / ChapterOutlineTree / ErrorFlagToggle
+        ├── services/                       # api.ts / authGuard.ts / emailLogin.ts / draftStorage.ts / etagCache.ts
+        └── pages/
+            ├── landing/                    # 公开门头页（V4.0 讲义→盲答→采分点对照演示）
+            ├── login/                      # 复用邮箱验证码登录页
+            ├── index/                      # Tab 1：今日（Anki 全局混刷入口 + 最近续练 + 快捷导入）
+            ├── sets/                       # Tab 2：学习集目录时间线（替代原口袋）
+            ├── set-detail/                 # 学习集详情（全书章节树 + 按需拆题 + 轮次概况）
+            ├── import/                     # 导入配置（1/2文件 + 颗粒度/要求）→ 目录勾选 → 双栏解析预览确认
+            ├── chapter-study/              # 章节工作台（阶段① 读讲义 → 阶段② 整章盲答防剧透）
+            ├── round-report/               # 章节分轮复盘与对照页（采分点打勾 + 标答/原文对照 + 手动标重错）
+            ├── anki-review/                # Anki 全局单题混刷沉浸页
+            └── profile/                    # Tab 3：我的（重错总览、默认颗粒度设置、账号、AI配置预留）
 ```
 
 ---
 
-## 2. 既有项目可复用文件移植对照表
+## 2. 数据库表结构设计（MySQL 8.0，延续 `GET_LOCK` 幂等 DDL 策略）
 
-数据源：[`yu-ai-learn-main`](file:///Users/leileigwl/Work/Learn/AI%20%E9%97%AF%E5%85%B3%E5%AD%A6%E4%B9%A0%E5%B0%8F%E7%A8%8B%E5%BA%8F%E9%A1%B9%E7%9B%AE/yu-ai-learn-main)
+> 延续现有「不使用 Alembic，启动由 `init_mysql()` + `INFORMATION_SCHEMA` 幂等迁移」机制。V4.0 核心业务围绕下列 **9 张主表**（既有 `users`、`subscribe_quotas` 与通用任务表保留演化；原 V2/V3 强耦合客观题/自由出题的表 `domains`、`user_knowledge_mastery`、`quiz_sessions`、`reports`、`image_generation_logs` 将在 Slice 4 确认下线/归档）：
 
-| 处理类别 | 源文件路径 | 落地处理说明 |
-| --- | --- | --- |
-| **直接移植** | `services/{document_loader_service,scoring_service,history_service,report_service}.py`<br>`prompts/*.py`、`models/{common,knowledge,quiz,report}.py`<br>`repositories/{user,knowledge,quiz,image}_repository.py`<br>`core/security.py`、`utils/id_generator.py` | 核心逻辑、SQL 与 Prompt 已验证稳定，直接移植并清理教程品牌注释。 |
-| **移植并抽共用 helper** | `llm/{quiz_chain,report_chain}.py` | 将重复的 `_extract_json` 抽到 `llm/json_utils.py`，消除重复代码。 |
-| **适配多模型 & 阻塞保护** | `core/config.py`、`llm/langchain_factory.py`、`services/vector_store_service.py`、`services/knowledge_service.py` | 支持通用 `LLM_*`/`EMBEDDING_*` 并兼容 `DEEPSEEK_*`/`DASHSCOPE_*`；保留 `check_embedding_ctx_length=False`；文件加载与 Chroma 写入包进 `asyncio.to_thread`。 |
-| **安全与生产级加固** | `core/{auth,db,exceptions}.py`、`repositories/task_repository.py`、`services/{user,quiz,search,rag,cos,image}_service.py`、`api/v1/routes/*.py`、`main.py` | ① `APP_ENV=production` 强校验 `JWT_SECRET` 长度与非默认值；② 禁用生产 `dev-login`；③ 全站 AI 路由接入 `get_current_user` + `task_id` 归属检查 + 滑动窗口限流；④ 重启自愈卡死任务/文档；⑤ 无 COS 时降级静态托管。 |
-| **彻底重做（待原型确认）** | `frontend/src/**`、`frontend/config/prod.ts` | Phase 2 确认 HTML 原型图后重写 UI 样式、3 Tab 架构、本地题库会话缓存、4010 自动静默重登及 H5 上传兼容。 |
-
----
-
-## 3. JWT 鉴权与生产安全细节
-
-1. **Token 结构与校验 (`app/core/auth.py`)**：
-   - Payload 字段：`{"user_id": int, "openid": str, "token_type": "access", "iat": timestamp, "exp": timestamp}`，使用 `HS256` 签名。
-   - `get_current_user` 解析 JWT 后，当数据库连接池处于活跃状态时自动校验 `user_repository.get_user_by_id(user_id)`，避免删库重建后旧 Token 触发外键 500 错误（若在纯 Mock 单元测试下无连接池，则直接返回 `user_id` 保持测试轻量）。
-2. **环境隔离门禁 (`app/core/config.py`)**：
-   - 启动阶段自动调用 `validate_runtime_security()`：当 `APP_ENV=production` 时，若 `jwt_secret` 为默认值或 `< 32` 字符，直接阻断启动。
-   - `POST /api/v1/user/dev-login` 仅当 `app_env != "production"` 且 `allow_dev_login=True` 时可用。
-   - **邮箱验证码登录（2026-11-24 用户批准的鉴权范围变更，H5 主通道）**：`POST /api/v1/auth/email/send-code` 与 `/auth/email/verify` 为公开接口，签发与 `/user/login` 完全相同的 JWT（`openid` 字段为邮箱用户的伪 openid `em_ + sha256(email)[:40]`），用户数据隔离规则不变（仍以 `user_id` 归属）。
-     - 验证码：`secrets` 生成 6 位数字，仅以 `HMAC-SHA256(JWT_SECRET, email:code)` 存 Redis（`zx:otp:code:{sha256(email)[:32]}`，TTL 10 分钟），每码最多 5 次尝试（Lua 原子 `HINCRBY` 计数）、`hmac.compare_digest` 常量时间比较、成功即 `DEL`（以 `DEL` 返回值保证并发下单次使用）；重新获取会覆盖旧码。
-     - 防刷：同邮箱 60s 冷却（`SET NX EX`）、同邮箱每日 ≤10 次、同 IP 每小时 ≤20 次发码、同 IP 每 10 分钟 ≤30 次校验（复用 Redis Lua 滑动窗口）；发码响应与账号是否存在无关。
-     - 错误码：`4011` 邮箱格式错误、`4012` 验证码错误或过期、`4013` 尝试次数超限（均为 HTTP 400，刻意避开 `4010` 以免触发前端静默重登）、`4290` 限流、`5030` 依赖不可用（HTTP 503）。
-     - 生产门禁：`APP_ENV=production` 时缺 SMTP 配置或 Redis 未连接，接口返回 503（启动日志告警 `email_login_disabled`，不阻断其他功能启动）；开发/测试环境未配 SMTP 时使用控制台后端，仅把验证码写日志。
-     - 邮件：通用 SMTP（`smtplib` 在线程池中执行，SSL 465 或 STARTTLS），全部由 `SMTP_HOST/PORT/USER/PASSWORD/FROM/USE_SSL` 环境变量驱动，切换阿里云 DirectMail 无需改代码。
-3. **接口归属与防刷保护**：
-   - `GET /api/v1/quiz/task/{task_id}` 强制要求 `row["user_id"] == current_user_id`，防止他人猜测 `task_id` 越权窃取题库。
-   - `POST /api/v1/quiz/generate` 与 `/quiz/generate/async` 绑定用户级滑动窗口限流（默认每分钟 `5` 次）。
+| 表名 | 核心用途 | 关键字段与索引 |
+|---|---|---|
+| `users` | 用户档案、邮箱账号、全局默认拆题偏好 | `id`, `UNIQUE(openid)`, `UNIQUE(email)`, `nickname`, `avatar_url`, `default_granularity` (`coarse/medium/fine`), `streak_days`, `last_active_date` |
+| `uploaded_files` | 物理文件元信息与 **SHA-256 解析去重缓存** | `id`, `UNIQUE(file_id)`, `user_id`, `sha256`, `file_type`, `storage_path`, `parsed_text_cache` (`LONGTEXT`), `toc_json`, `INDEX(sha256)` |
+| `learning_sets` | 学习集（书/课/单篇文章/《学习方法指南》） | `id`, `UNIQUE(set_id)`, `user_id`, `title`, `source_mode` (`single_article`/`book_mixed`/`paired`/`starter_guide`), `is_starter`, `chapter_count`, `last_studied_at`, `INDEX(user_id, last_studied_at)` |
+| `learning_chapters` | 章节与讲义原文存储（支持 **ETag 版本**） | `id`, `UNIQUE(chapter_id)`, `set_id`, `user_id`, `order_index`, `title`, `handout_markdown` (`LONGTEXT`), `raw_excerpt_hash`, `extract_status` (`outlined`/`extracting`/`ready`/`failed`), `granularity`, `extract_prompt`, `etag_version`, `UNIQUE(set_id, order_index)` |
+| `questions` | 规范化主观简答题、纯采分点与原文锚点 | `id`, `UNIQUE(question_uid)`, `chapter_id`, `set_id`, `user_id`, `order_index`, `stem`, `rubrics_json` (`[{id, text, score, source_quote}]`), `standard_answer`, `source_anchor`, `source_origin` (`extracted`/`generated_from_text`), `is_active`, `INDEX(chapter_id, order_index)` |
+| `practice_rounds` | 章节练习分轮存档与**服务端草稿** | `id`, `UNIQUE(round_id)`, `chapter_id`, `user_id`, `round_number`, `mode` (`full`/`errors_only`), `status` (`draft`/`grading`/`completed`/`failed`), `draft_json` (`MEDIUMTEXT`), `total_score`, `max_score`, `wrong_count`, `submitted_at`, `completed_at`, `INDEX(chapter_id, user_id, round_number)` |
+| `answer_records` | 每轮单题盲答作答、采分点打勾与**重错标记** | `id`, `round_id`, `question_uid`, `user_id`, `user_answer`, `rubric_checks_json` (`[{rubric_id, status: full/partial/missed, note}]`), `score`, `max_score`, `auto_wrong`, `manual_error_flag`, `is_error` (`auto_wrong OR manual_error_flag`), `UNIQUE(round_id, question_uid)` |
+| `review_cards` | **单题粒度**全局 Anki（SM-2）间隔复习卡 | `id`, `user_id`, `question_uid`, `chapter_id`, `set_id`, `repetition`, `interval_days`, `ease_factor`, `next_review_at`, `status` (`active`/`mastered`/`suspended`), `last_reviewed_at`, `UNIQUE(user_id, question_uid)`, `IDX(user_id, status, next_review_at)` |
+| `async_tasks` | 章节拆解与整章批量批改异步任务状态/进度 | `id`, `UNIQUE(task_id)`, `user_id`, `task_type` (`extract_chapter`/`grade_round`), `target_id`, `status`, `progress_done`, `progress_total`, `stage_message`, `error_message`, `INDEX(user_id, status)` |
 
 ---
 
-## 4. 数据库表结构（MySQL 8.0 · 12 张表）
+## 3. 核心 REST API 契约表（前缀 `/api/v1`）
 
-| 表名 | 核心用途 | 主键 / 唯一键 / 外键 |
-| --- | --- | --- |
-| `users` | 用户、累计 XP 与连续打卡 (`streak_days/last_practice_date`)、邮箱登录账号 `email`（可空） | `id`, `UNIQUE(openid)`, `UNIQUE(email)`（`uk_users_email`，可空列允许多个 NULL） |
-| `domains` | 用户知识域归类、色标与文档计数 | `id`, `UNIQUE(user_id, name)`, `FK(user_id -> users.id)` |
-| `kb_documents` | 私有文档状态、所属领域与分块数量 | `id`, `UNIQUE(doc_id)`, `FK(user_id -> users.id)` |
-| `quiz_sessions` | 生成的题库快照、`domain_id/domain_name/source_type`、`source_review_card_ids_json` 与配图状态 | `id`, `UNIQUE(quiz_id)`, `FK(user_id -> users.id)` |
-| `questions` | 规范化单题表（支持错题巩固快速联查题干与考点） | `id`, `UNIQUE(question_uid)`, `IDX(quiz_id, domain_id)` |
-| `answer_records` | 答题明细与正确率（含 `mark_review`） | `id`, `UNIQUE(quiz_id)`, `FK(quiz_id -> quiz_sessions.quiz_id)` |
-| `reports` | AI 复盘报告 JSON 与生成状态 | `id`, `UNIQUE(quiz_id)`, `FK(quiz_id -> quiz_sessions.quiz_id)` |
-| `quiz_tasks` | 异步出题状态、阶段 (`stage`) 与自适应参数 | `id`, `UNIQUE(task_id)`, `IDX(user_id, status)` |
-| `image_generation_logs` | 题目配图每日额度审计 | `id`, `IDX(user_id, created_at)` |
-| `user_knowledge_mastery` | 三维难度正确率 (E/M/H)、稳定性 `S`、即时保持率与熟练度自评 | `id`, `UNIQUE(user_id, domain_id)` |
-| `review_cards` | SM-2 间隔重复错题卡 (`ef/interval_days/repetitions/status/next_review_at`) | `id`, `UNIQUE(user_id, question_uid)`, `IDX(user_id, status, next_review_at)` |
-| `subscribe_quotas` | 微信一次性订阅消息提醒配额与偏好小时 | `id`, `UNIQUE(user_id, template_id)` |
+### 3.1 身份与用户偏好（复用并精简）
+- `POST /auth/email/send-code`、`POST /auth/email/verify`、`POST /user/dev-login`（非生产）、`GET /health`：沿用现有契约与限流。
+- `GET / PUT /api/v1/user/profile`、`POST /api/v1/user/avatar`：增加 `default_granularity` 偏好字段。
 
----
+### 3.2 导入、目录切分与双轨解析预览
+| 路由 | 方法 | 核心职责与安全/缓存策略 |
+|---|---|---|
+| `/sets` | `GET` | 获取用户学习集列表（含预置《学习方法指南》），返回章节进度与重错统计 |
+| `/sets/import` | `POST` (multipart) | 上传 1 个或 2 个配对文件（计算 SHA-256 命中去重），本地秒级切出目录骨架 `toc`，创建 `learning_set` 与 `learning_chapters`（`outlined`）；按参数对选定章节入 ARQ 异步拆题队列 |
+| `/sets/{set_id}` | `GET` / `DELETE` | 学习集详情（完整章节目录与各章 `extract_status` / 轮次摘要）/ 级联删除（校验 `user_id`） |
+| `/chapters/{chapter_id}/extract` | `POST` | 对 `outlined` 或 `failed` 章节按指定 `mode / granularity / requirements` 触发 AI 抽取任务，返回 `task_id` |
+| `/tasks/{task_id}` | `GET` | 轮询异步拆解或整章批量批改进度（校验 `user_id` 归属） |
+| `/chapters/{chapter_id}/preview` | `GET` / `PUT` | 获取 AI 解析预览（题干+采分点+标准答案+原文锚点）；用户微调保存并确认入库（状态流转为 `ready`） |
+| `/chapters/{chapter_id}` | `GET` | 获取章节讲义 Markdown 与题目骨架（**隐藏标准答案防剧透**，支持 **`ETag` / `If-None-Match` 返回 304**） |
 
-### 4.1 `users.email` 手工迁移 SQL（2026-11-24 · 邮箱验证码登录）
-
-仓库不使用 Alembic：`init_mysql()` 启动时会通过 `COLUMN_MIGRATIONS` + `INDEX_MIGRATIONS` 幂等补齐（`INFORMATION_SCHEMA` 检查后再 `ALTER`）。若生产库关闭了 `MYSQL_AUTO_INIT` 或希望上线前手工执行，等价 SQL 如下（重复执行前先确认列/索引不存在）：
-
-```sql
--- 1) 新增可空邮箱列（存量用户均为 NULL，不影响微信 openid 登录）
-ALTER TABLE `users` ADD COLUMN `email` VARCHAR(254) NULL;
--- 2) 唯一索引（MySQL 唯一索引允许多个 NULL）
-ALTER TABLE `users` ADD UNIQUE KEY `uk_users_email` (`email`);
-
--- 回滚（会丢失邮箱与账号的绑定关系，邮箱用户将无法再登录到原账号）：
--- ALTER TABLE `users` DROP INDEX `uk_users_email`;
--- ALTER TABLE `users` DROP COLUMN `email`;
-```
-
-邮箱用户写入时 `openid = 'em_' + sha256(小写邮箱)[:40]`（满足 `openid NOT NULL UNIQUE`），`email` 存小写去空格后的地址。
+### 3.3 两段式工作台、分轮批改与 Anki 复习队列
+| 路由 | 方法 | 核心职责与并发/防剧透保障 |
+|---|---|---|
+| `/chapters/{chapter_id}/rounds` | `GET` / `POST` | 查询章节历史轮次列表 / 开启新练习轮次（第 1 轮 `full` 或后续 `errors_only`，若已有未交卷 `draft` 则直接恢复） |
+| `/rounds/{round_id}/draft` | `PUT` | 节流同步整章盲答草稿 `draft_json`（校验 `user_id` 与 `status == 'draft'`） |
+| `/rounds/{round_id}/submit` | `POST` | 提交整章盲答进入 ARQ 批量纯采分点批改队列，返回 `task_id`（Redis Lua 限流 + 幂等锁防重复提交） |
+| `/rounds/{round_id}/report` | `GET` | 获取分轮复盘详情（批改后才返回标准答案、采分点打勾明细与原文片段对照） |
+| `/rounds/{round_id}/answers/{question_uid}/flag` | `POST` | 手动切换「标为重错」标记，同步激活或更新 `review_cards`（事务内处理） |
+| `/reviews/due` | `GET` | 获取跨学习集到期的单题 Anki 混刷队列（默认返回盲答所需题干与《学习集·章节》来源标，**不预发答案**） |
+| `/reviews/{question_uid}/grade-and-settle` | `POST` | Anki 单题提交：执行单题 AI 采分点批改并展开标准答案+讲义片段，或附带用户自我评价（`again`/`hard`/`good`）推进 `review_cards` SM-2 间隔（`SELECT ... FOR UPDATE` 防并发覆盖） |
+| `/reviews/summary` | `GET` | 获取「今日」Tab 待复习数与「我的」Tab 全局重错池统计 |
 
 ---
 
-## 5. REST API 契约表（前缀 `/api/v1`）
+## 4. Provider 无关 AI 契约 Schema（防模型漂移）
 
-| 路由 | 方法 | 鉴权 | 限流 / 归属校验 | 作用 |
-| --- | --- | --- | --- | --- |
-| `/health` | `GET` | 公开 | 无 | 探活与容器健康检查 |
-| `/user/login` | `POST` | 公开 | 调微信 `jscode2session` | 微信小程序静默登录签发 JWT |
-| `/user/dev-login` | `POST` | 公开（仅非生产 + 开关） | 生产环境 403 禁用 | H5/本地开发模拟登录 |
-| `/auth/email/send-code` | `POST` | 公开 | 邮箱 60s 冷却 + 每日 10 次 + IP 每小时 20 次；生产缺 SMTP/Redis 返回 503 | 发送 6 位邮箱登录验证码（响应不泄露账号是否存在） |
-| `/auth/email/verify` | `POST` | 公开 | 每码 5 次 + IP 每 10 分钟 30 次；单次使用 | 校验验证码，按邮箱查/建用户并签发 JWT（H5 主登录通道） |
-| `/user/profile` | `GET` / `PUT` | 必选 JWT | 仅本人 | 获取统计档案（含 `streak_days`）/ 更新昵称头像 |
-| `/user/avatar` | `POST` multipart `file` | 必选 JWT | 仅本人；按魔数只收 JPG/PNG/WebP/GIF（拒 SVG），≤2MB，每用户每小时 20 次 | 上传头像（2026-11-25）：存 COS 或本地静态目录 `/static/quiz-images/avatars/`，写回 `users.avatar_url`，返回 `{avatar_url}`；H5 先在浏览器裁方压缩为 256px JPEG |
-| `/user/quizzes` | `GET` | 必选 JWT | 仅本人 | 分页获取历史闯关记录（含 `is_submitted` 未交卷草稿区分与领域标签） |
-| `/user/quizzes/{quiz_id}` | `GET` | 必选 JWT | 校验 `user_id` | 回看单次题库、答卷与报告 |
-| `/knowledge/documents` | `POST` / `GET` | 必选 JWT | 10MB / 10 篇 + 防压缩炸弹 | 上传异步入 ARQ + Chroma HTTP 解析 / 列表 |
-| `/knowledge/documents/{doc_id}` | `GET` / `DELETE` | 必选 JWT | 校验 `user_id` | 轮询解析状态与自动归类领域 / 级联删除 |
-| `/quiz/generate/async` | `POST` | 必选 JWT | **Redis Lua 限流** + 校验 `doc_id/doc_ids` | 创建自适应三源并行出题任务（支持 `allow_prewarm` 0.1s 命中域级预热库、`reference_text >= 200` 智能跳过冗余联网、多文档 `doc_ids` 与 1~6 卡错题变式） |
-| `/quiz/task/{task_id}` | `GET` | 必选 JWT | **校验任务归属 `user_id`** | 轮询实时出题阶段 (`stage_message`)、5 段耗时与 TTFT/TPS 指标 (`telemetry`) 及完整结果 |
-| `/quiz/{quiz_id}/images` | `GET` | 必选 JWT | **校验测验归属 `user_id`** | 轮询题目后台异步配图 URL |
-| `/quiz/generate` | `POST` | 必选 JWT | Redis Lua 限流 + 校验 `doc_id` | 同步出题 |
-| `/report/submit` | `POST` | 必选 JWT | **校验归属 + 单事务防并发覆盖 + SM-2** | 秒返算分、更新三维画像与打卡、即时激活到期错题卡 / 推进 `source_review_card_ids` 进度，并返回当次双轨 `session_retention_curve` 与 `weekly_rhythm` |
-| `/report/{quiz_id}` | `GET` | 必选 JWT | **校验测验归属 `user_id`** | 轮询 AI 复盘报告生成状态与内容 |
-| `/report/generate` | `POST` | 必选 JWT | 归属当前用户 + 幂等 | 同步报告接口（向后兼容） |
-| `/mastery/overview` | `GET` | 必选 JWT | 仅本人（60s Redis 缓存） | 获取实测+预测双轨记忆曲线 (`is_actual` + `baseline_pct`)、`next_plan` 复习日程建议、7 日完成题数及当日明细 (`sessions`)；`has_practice_data` / 域级 `has_practice` 标记是否有真实答题，无答题时保持率 0、曲线与 `next_plan` 为空（2026-11-25）|
-| `/reviews/due` | `GET` | 必选 JWT | 仅本人（支持 `domain_id` 与 `include_all`） | 获取到期或未毕业错题卡全量详情（含 `options/answer/explanation/user_selected/repetitions`） |
-| `/reviews/mark` | `POST` | 必选 JWT | **校验 `quiz_id` 归属** | 手动加入即时到期复习 (`add`) 或标记已掌握毕业 (`skip`) |
-| `/reviews/practice/submit` | `POST` | 必选 JWT | 仅本人 | 客户端秒开错题回顾即时结算 SM-2 间隔与毕业状态 |
-| `/reviews/subscribe` | `POST` | 必选 JWT | 仅本人 | 登记微信订阅消息推送配额与提醒时段 |
+未来可随时切换大模型或接入用户自配接口，所有模型调用必须严格通过以下 Pydantic 结构化输出与 JSON 容错提取：
+
+1. **抽取/拆解输出契约（`ExtractionResult`）**：
+   - `source_origin`: `"extracted"`（自带题目/答案忠实提取）或 `"generated_from_text"`（纯文章按颗粒度拆解）
+   - `questions[]`: `{ stem, standard_answer, source_anchor, rubrics: [{ text, score, source_quote }] }`
+2. **纯采分点打勾批改契约（`RubricGradeResult`）**：
+   - 仅传入 `{ stem, standard_answer, rubrics, user_answer }`（**不传整章冗余文本**）；
+   - 输出 `checks[]`: `{ rubric_id, status: "full" | "partial" | "missed", missing_hint }`，总分由服务端确定性公式计算（`full=1.0, partial=0.5, missed=0.0`），彻底杜绝大模型算错加法或乱给印象分。
+
+---
+
+## 5. 本地 Mac 全栈 Compose 与四角色多 Agent 协作契约
+
+- **Mac 开发入口**：在根目录执行 `docker compose up -d` 启动 `mysql + redis + api(--reload) + worker(watchfiles) + web(Taro H5 dev + /api 代理)`；如需本地联调向量适配器，执行 `docker compose --profile vector up -d`。
+- **多 Agent 实施秩序（按 OpenSpec 4 切片循环推进）**：
+  1. **Spec & Architect Agent**：在主目录生成对应 Slice 的 `openspec/changes/<slice>/{proposal,specs,design,tasks}.md` 并冻结 API/Pydantic/TS 契约；
+  2. **Backend TDD Agent**（`share` worktree，仅写 `backend/`）：对 Slice 内每个 Task 先提交 Red 测试 → 实现 → `ruff` + `pytest` 全部变绿；
+  3. **Frontend Component Agent**（`share` worktree，仅写 `frontend/` 除 `e2e/`）：严格依据已确认 HTML 原型组装 NutUI + `workbench/` 复用组件 → 先写 Vitest 单测 → 跑通 `pnpm check:all` + 双端构建；
+  4. **QA / E2E & Security Agent**（合入双 worktree 后）：补齐 Playwright 三断点 E2E、`tests/evals/` 评估、运行全量 CI 门禁与 XSS/越权/密钥安全检查，更新 [`docs/session-handoff.md`](../session-handoff.md) 后本地 `git commit`。

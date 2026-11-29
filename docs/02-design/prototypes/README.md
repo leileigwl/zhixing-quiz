@@ -5,6 +5,9 @@
 
 ## 当前原型文件
 
+- **V4.0 纯主观输出学习工作台（待用户确认原型门控）**：
+  - [`v40-learning-workbench.html`](v40-learning-workbench.html)：V4.0 重构交互式多屏多断点原型（手机 `390` / iPad 竖屏 `820` / 桌面宽屏 `1440` + 组件与 SDD 标注开关），覆盖门头页演示、复用邮箱登录、**3 Tab（`今日 / 学习集 / 我的`）**、学习集章节树、单/双文件与颗粒度配置及双栏解析预览确认、两段式防剧透章节工作台（读讲义 → 整章盲答草稿 → ARQ 批量纯采分点打勾对照 + 手动标重错）以及 Anki 全局混刷队列；对齐 `@nutui/nutui-react-taro` 与 V3.0 色彩 token。
+
 - **V1 上线基线**：[`zhixing-quiz-prototype.html`](zhixing-quiz-prototype.html)（5 屏并排总览与单机沉浸体验）。
 - **V2 二次开发规划图（待审阅确认）**：
   - [`v2-bold-3d-lab.html`](v2-bold-3d-lab.html)：3 套大胆个性 · 高品质 3D 实验样板（方向 1 破框 Bento 空间视差撞色 / 方向 2 实体硬件机能拟物 3D / 方向 3 全屏实时 Three.js WebGL 空间场景）。
