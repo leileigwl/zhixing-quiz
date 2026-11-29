@@ -180,3 +180,34 @@ def load_and_split(
         chunk_count=len(splits),
     )
     return splits
+
+
+# ---------------------------------------------------------------- V4.0 学习工作台：全文加载
+
+
+def sha256_hex(content: bytes) -> str:
+    """上传内容 SHA-256，用于解析结果去重复用。"""
+    import hashlib
+
+    return hashlib.sha256(content).hexdigest()
+
+
+def load_full_text(file_path: str, file_type: str) -> str:
+    """加载整份文档为纯文本（Markdown 保留原始标题行，供本地章节切分器使用）。
+
+    与 load_and_split 不同：不做向量分块；PDF 各页以空行拼接。
+    """
+    file_type = file_type.lower().lstrip(".")
+    if file_type not in SUPPORTED_FILE_TYPES:
+        raise ValueError(f"不支持的文件格式: {file_type}")
+
+    if file_type in {"md", "txt"}:
+        text = _read_text_with_fallback(file_path)
+    else:
+        docs = _load_documents(file_path, file_type)
+        text = "\n\n".join(d.page_content for d in docs)
+
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if not text.strip():
+        raise ValueError("文档内容为空或未提取到有效文字")
+    return text.strip("\n")

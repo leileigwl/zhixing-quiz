@@ -146,6 +146,13 @@ class TestQaParser:
         assert [q.stem for q in qs] == ["请说明 TCP 三次握手的目的。", "HTTP 是无状态的吗？"]
         assert qs[1].standard_answer.startswith("是的")
 
+    def test_numbered_lines_inside_answer_do_not_split_explicit_style(self):
+        doc = "问：TCP 可靠传输靠什么？\n答：靠下面几点：\n1. 序列号\n2. 确认应答\n3. 超时重传\n"
+        qs = qa_parser_service.parse_qa_document(doc)
+        assert len(qs) == 1
+        assert "超时重传" in qs[0].standard_answer
+        assert [r.text for r in qs[0].rubrics] == ["序列号", "确认应答", "超时重传"]
+
     def test_no_structure_returns_empty(self):
         assert qa_parser_service.parse_qa_document("只是一篇普通文章，没有问答。") == []
 
