@@ -6,6 +6,7 @@
 ## 整体部署与开发形态
 
 - **生产部署形态**：自有云服务器通过 [`deploy/docker-compose.prod.yml`](../deploy/docker-compose.prod.yml) 运行 FastAPI（`uvicorn`）、ARQ Worker、MySQL 8.0、Redis 7；外层由宿主机 Nginx + Certbot 提供公网 HTTPS 反向代理。
+- **V4 独立实例**（2026-12-01 起）：`https://zhixing.leileigwl.cn` 由 [`deploy/v4/`](../deploy/v4/README.md) 部署，只新增 `v4-api`（127.0.0.1:8020）+ `v4-worker` 两个容器，加入 V3 的 Docker 网络复用其 MySQL / Redis；数据隔离靠独立库 `zhixing_v4` + 专用 MySQL 用户（仅该库权限）+ Redis db3（ARQ 队列与 V3 的 db0 互不可见）。V3 `study.leileigwl.cn` 保持不变。
 - **Mac 本地开发形态**：根目录 [`docker-compose.yml`](../docker-compose.yml) 提供全栈热重载编排（`mysql` + `redis` + `api --reload` + `worker watchfiles` + `web` Taro H5 dev-server 含 `/api` 反代与匿名卷隔离 `node_modules`）；Slice 4 起已移除 chroma 服务（向量适配器未实现，需要时再引入）。
 
 ```mermaid
