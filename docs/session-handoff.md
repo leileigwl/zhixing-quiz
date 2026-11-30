@@ -15,7 +15,7 @@
 - [x] **新接口（前端层待接）**：`GET /study/sets/{id}/tree`、`POST /study/sets/{id}/extract`、`GET /study/sets/{id}/progress`、`GET /study/jobs`、`POST /study/jobs/{id}/replay`；`/sets/import` 响应新增 `reused`、`chapters[].chunk_count`；`/sets`、`/reviews/due` 响应新增 `next_cursor`。全部向后兼容。前端上传校验仍是 10MB（`frontend/src/services/knowledgeUpload.ts`），需前端层改为 20MB。
 - 闸门（本地）：`uv run ruff check app tests` ✓；`uv run pytest -q`（MariaDB 11.8 + Redis 7）**266 passed, 2 skipped**（基线 212 passed）；不带 MySQL / Redis 时 247 passed / 21 skipped。CI backend job 新增 Redis 7 service 与 `ZQ_IT_REDIS_URL`（ARQ 真队列集成测试）。
 - **未实机验证**：线上 MySQL 8 上的 `v41-indexes.sql` 执行耗时（CI 用 MySQL 8 跑契约测试）；真实大模型对整本书逐块拆题的耗时与费用；生产 worker 内嵌 bulk 消费池的内存占用（worker `mem_limit: 384m`）。
-- 上线注意：线上 `backend/.env` 若显式写了 `KB_MAX_FILE_SIZE_MB=10` 需改为 20，并同步 nginx `client_max_body_size 22m`；大库先低峰执行 `deploy/sql/v41-indexes.sql`。
+- 上线注意：线上 `backend/.env` 若显式写了 `KB_MAX_FILE_SIZE_MB=10` 需改为 20，并同步 nginx `client_max_body_size 22m`（V4 独立实例 nginx 已是 30m）；大库先低峰执行 `deploy/sql/v41-indexes.sql`。V4 独立实例 `v4-worker`（`mem_limit 320m`）默认会在同进程内嵌 bulk 消费池，bulk 队列键 `arq:queue:bulk` 同样落在 db3，与 V3 隔离；上线后观察内存，紧张时调小 `ARQ_BULK_MAX_JOBS`。
 ## V4 独立实例上线（2026-12-01 CST · 分支 `deploy/v4-independent-instance`）
 - 线上：`https://zhixing.leileigwl.cn`（main `123aad6` 构建），与 V3 `study.leileigwl.cn` 并存、互不影响。部署方式见 [`deploy/v4/README.md`](../deploy/v4/README.md)。
 - 服务器：代码 `/opt/zhixing-v4/app`；密钥 `/opt/zhixing-v4/backend.env` + `llm-secrets.env`（chmod 600，不入库）；compose 项目 `zhixing-v4`（`v4-api` 127.0.0.1:8020、`v4-worker`）；镜像 `zhixing-v4-backend:123aad6` / `:prod`；库 `zhixing_v4` + 用户 `zhixing_v4@%`；Redis db3；H5 `/var/www/zhixing-v4/h5`；Nginx `sites-available/zhixing-v4.conf`；Let's Encrypt 证书 `zhixing.leileigwl.cn`（certbot.timer 自动续期）。
