@@ -36,6 +36,7 @@ def test_v4_tables_registered_and_v2_tables_gone():
     for tbl in (
         "users", "uploaded_files", "learning_sets", "learning_chapters", "study_questions",
         "practice_rounds", "study_answer_records", "study_review_cards", "study_tasks",
+        "study_chapter_chunks", "study_jobs",
     ):
         assert f"CREATE TABLE IF NOT EXISTS {tbl} " in joined
     for old in ("domains", "quiz_sessions", "kb_documents", "user_knowledge_mastery", "subscribe_quotas"):
@@ -61,7 +62,7 @@ async def test_ensure_column_migrations_is_idempotent_when_all_exist():
 @pytest.mark.asyncio
 async def test_recover_stale_jobs_resets_study_tasks_chapters_rounds():
     cursor = AsyncMock()
-    rowcounts = iter([2, 1, 3])
+    rowcounts = iter([2, 1, 3, 1])
 
     async def fake_execute(sql, *args):
         cursor.rowcount = next(rowcounts)
@@ -85,11 +86,12 @@ async def test_recover_stale_jobs_resets_study_tasks_chapters_rounds():
     ):
         tasks, docs = await recover_stale_jobs()
 
-    assert (tasks, docs) == (2, 4)
+    assert (tasks, docs) == (3, 4)
     executed_sqls = [call.args[0] for call in cursor.execute.await_args_list]
     assert any("UPDATE study_tasks SET status = 'failed'" in sql for sql in executed_sqls)
     assert any("extract_status = 'failed'" in sql for sql in executed_sqls)
     assert any("UPDATE practice_rounds SET status = 'draft'" in sql for sql in executed_sqls)
+    assert any("UPDATE study_jobs SET status = 'failed'" in sql for sql in executed_sqls)
 
     mock_settings.enable_arq_queue = True
     with (
@@ -115,7 +117,8 @@ async def test_ensure_index_migrations_adds_missing_email_unique_index():
     cursor.fetchone = AsyncMock(side_effect=[(0,)] * len(INDEX_MIGRATIONS))
     await _ensure_index_migrations(cursor, "zhixing_quiz")
     alters = [c.args[0] for c in cursor.execute.await_args_list if c.args[0].startswith("ALTER")]
-    assert alters == ["ALTER TABLE `users` ADD UNIQUE KEY `uk_users_email` (`email`)"]
+    assert alters[0] == "ALTER TABLE `users` ADD UNIQUE KEY `uk_users_email` (`email`)"
+    assert len(alters) == len(INDEX_MIGRATIONS)  # V4.1 起还会补齐热点查询复合索引
 
     cursor = AsyncMock()
     cursor.fetchone = AsyncMock(side_effect=[(1,)] * len(INDEX_MIGRATIONS))
