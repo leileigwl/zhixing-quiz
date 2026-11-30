@@ -50,6 +50,22 @@ export interface MockState {
   calls: string[]
   submitted: boolean
   settled: boolean
+  /** V4.1：/auth/demo-login 的回应方式（ok / disabled 403 / limited 429） */
+  demo?: 'ok' | 'disabled' | 'limited'
+  /** V4.1：最近一次 /study/sets/import 上传的文件名 */
+  imported?: string[]
+}
+
+
+/** V4.1 示例资料导入后的解析预览（与 frontend/src/services/onboarding/sampleMaterial.ts 的配套答案一致的前两题） */
+const WATER_PREVIEW = {
+  chapter_id: 'ch_water', title: '示例：水的三态变化', extract_status: 'preview', extract_error: null,
+  handout_markdown: '# 水的三态变化\n\n水有三种状态：**固态、液态和气态**。',
+  questions: [
+    { question_uid: 'qw1', order_index: 1, stem: '水有哪三种状态？各举一个例子。', standard_answer: '固态、液态和气态。', source_anchor: '固态、液态和气态', rubrics: [{ id: 'r1', text: '固态，比如冰', score: 1 }, { id: 'r2', text: '液态，比如喝的水', score: 1 }, { id: 'r3', text: '气态，比如水蒸气', score: 1 }] },
+    { question_uid: 'qw2', order_index: 2, stem: '蒸发和沸腾有什么不同？', standard_answer: '蒸发在任何温度下都会发生。', source_anchor: '水有三种状态', rubrics: [{ id: 'r1', text: '蒸发在任何温度下都会发生', score: 1 }] },
+  ],
+  rubric_total: 4,
 }
 
 export function respond(profile: MockProfile, method: string, url: string, body: string, state: MockState) {
@@ -57,6 +73,30 @@ export function respond(profile: MockProfile, method: string, url: string, body:
   const path = url.includes('/api/v1') ? url.split('/api/v1')[1] : new URL(url).pathname
   const route = path.split('?')[0]
   if (route === '/auth/email/send-code') return ok({ expires_in: 600, resend_after: 60 })
+  if (route === '/auth/demo-login') {
+    if (state.demo === 'disabled') {
+      return { status: 403, contentType: 'application/json', body: JSON.stringify({ code: 4003, message: '体验通道暂未开放，请用邮箱登录', data: null }) }
+    }
+    if (state.demo === 'limited') {
+      return { status: 429, contentType: 'application/json', body: JSON.stringify({ code: 4290, message: '体验账号创建得太频繁了，请 1 小时后再试，或直接用邮箱登录', data: null }) }
+    }
+    return ok({
+      token: 'jwt-e2e-demo',
+      user: { id: 77, nickname: '体验访客', avatar_url: '', total_xp: 0, streak_days: 0 },
+      demo: { expires_at: new Date(Date.now() + 24 * 3600 * 1000).toISOString(), ttl_hours: 24, llm_daily_limit: 20 },
+    })
+  }
+  if (route === '/study/sets/import') {
+    return ok({
+      set_id: 'set_water', title: '示例：水的三态变化', source_mode: 'paired',
+      chapters: [{ chapter_id: 'ch_water', order_index: 1, title: '示例：水的三态变化', char_count: 900, extract_status: 'extracting' }],
+      task_ids: ['task_water'],
+    })
+  }
+  if (route === '/study/tasks/task_water') {
+    return ok({ task_id: 'task_water', task_type: 'extract_chapter', target_id: 'ch_water', status: 'completed', progress_done: 1, progress_total: 1, stage_message: '已解析出 4 道题，等待确认', error_message: null })
+  }
+  if (route === '/study/chapters/ch_water/preview') return ok(WATER_PREVIEW)
   if (route === '/auth/email/verify') {
     return ok({ token: 'jwt-e2e-mock', user: { id: 1, nickname: '学习者', avatar_url: '', total_xp: 0 } })
   }
@@ -134,8 +174,13 @@ export function respond(profile: MockProfile, method: string, url: string, body:
 }
 
 /** 给 context 装上假后端；返回请求记录（"METHOD /path"） */
-export async function installMockApi(ctx: BrowserContext, profile: MockProfile): Promise<string[]> {
-  const state: MockState = { calls: [], submitted: false, settled: false }
+export async function installMockApi(
+  ctx: BrowserContext,
+  profile: MockProfile,
+  opts: { demo?: MockState['demo']; onState?: (s: MockState) => void } = {},
+): Promise<string[]> {
+  const state: MockState = { calls: [], submitted: false, settled: false, demo: opts.demo ?? 'ok', imported: [] }
+  opts.onState?.(state)
   await ctx.route(`${API_ORIGIN}/**`, async (route: Route) => {
     const req = route.request()
     if (req.url().includes('/static/')) {
@@ -143,6 +188,10 @@ export async function installMockApi(ctx: BrowserContext, profile: MockProfile):
       return
     }
     state.calls.push(`${req.method()} ${req.url().split('/api/v1')[1] ?? req.url()}`)
+    if (req.url().includes('/study/sets/import')) {
+      const raw = req.postDataBuffer()?.toString('utf8') || ''
+      state.imported = Array.from(raw.matchAll(/filename="([^"]+)"/g)).map((m) => m[1])
+    }
     await route.fulfill(respond(profile, req.method(), req.url(), req.postData() || '', state))
   })
   return state.calls
