@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Optional, Protocol
 
 import httpx
@@ -26,13 +27,14 @@ class StudyLLM(Protocol):
 
 class OpenAICompatLLM:
     def __init__(self, api_key: str, base_url: str, model: str, *, json_mode: bool = True,
-                 max_tokens: int = 4096, timeout: float = 120.0):
+                 max_tokens: int = 4096, timeout: float = 120.0, extra_body: Optional[dict] = None):
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.json_mode = json_mode
         self.max_tokens = max_tokens
         self.timeout = timeout
+        self.extra_body = extra_body or {}
 
     async def complete(self, system: str, user: str) -> str:
         payload: dict = {
@@ -43,6 +45,7 @@ class OpenAICompatLLM:
         }
         if self.json_mode:
             payload["response_format"] = {"type": "json_object"}
+        payload.update(self.extra_body)
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             resp = await client.post(
                 f"{self.base_url}/chat/completions",
@@ -50,7 +53,24 @@ class OpenAICompatLLM:
                 json=payload,
             )
             resp.raise_for_status()
-            return resp.json()["choices"][0]["message"]["content"] or ""
+            return message_text(resp.json())
+
+
+def message_text(data: dict) -> str:
+    """取模型回答；推理模型 content 为空时退回 reasoning_content（其中常含最终 JSON）。"""
+    message = (data.get("choices") or [{}])[0].get("message") or {}
+    return message.get("content") or message.get("reasoning_content") or ""
+
+
+def parse_extra_body(raw: str) -> dict:
+    if not raw or not raw.strip():
+        return {}
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        logger.warning("llm_extra_body_invalid_json")
+        return {}
+    return value if isinstance(value, dict) else {}
 
 
 _override: Optional[StudyLLM] = None
@@ -73,6 +93,7 @@ def get_study_llm() -> Optional[StudyLLM]:
         api_key, base_url, model,
         json_mode=getattr(settings, "llm_json_mode", True),
         max_tokens=getattr(settings, "llm_max_tokens", 4096),
+        extra_body=parse_extra_body(getattr(settings, "llm_extra_body", "")),
     )
 
 

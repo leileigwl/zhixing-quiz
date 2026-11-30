@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     llm_model: str = ""
     llm_json_mode: bool = True
     llm_max_tokens: int = 4096
+    # 透传给 OpenAI 兼容接口的额外请求体（JSON），如推理模型关闭思考：{"thinking": {"type": "disabled"}}
+    llm_extra_body: str = ""
     deepseek_api_key: str = ""
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-chat"

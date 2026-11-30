@@ -102,3 +102,47 @@ class TestStudyLLM:
             assert study_llm.get_study_llm() is fake
         finally:
             study_llm.set_study_llm_override(None)
+
+
+class TestOpenAICompat:
+    def test_message_text_falls_back_to_reasoning(self):
+        assert study_llm.message_text({"choices": [{"message": {"content": "", "reasoning_content": "{}"}}]}) == "{}"
+        assert study_llm.message_text({"choices": [{"message": {"content": "x"}}]}) == "x"
+        assert study_llm.message_text({}) == ""
+
+    def test_parse_extra_body(self):
+        assert study_llm.parse_extra_body('{"thinking": {"type": "disabled"}}') == {"thinking": {"type": "disabled"}}
+        assert study_llm.parse_extra_body("not json") == {}
+        assert study_llm.parse_extra_body("[1]") == {}
+        assert study_llm.parse_extra_body("") == {}
+
+    async def test_complete_sends_extra_body(self, monkeypatch):
+        captured = {}
+
+        class FakeResp:
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return {"choices": [{"message": {"content": "{\"ok\": 1}"}}]}
+
+        class FakeClient:
+            def __init__(self, *a, **k):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+            async def post(self, url, headers, json):
+                captured.update(url=url, json=json, headers=headers)
+                return FakeResp()
+
+        monkeypatch.setattr(study_llm.httpx, "AsyncClient", FakeClient)
+        llm = study_llm.OpenAICompatLLM("k", "https://x/v1/", "m", extra_body={"thinking": {"type": "disabled"}})
+        assert await llm.complete("s", "u") == '{"ok": 1}'
+        assert captured["url"] == "https://x/v1/chat/completions"
+        assert captured["json"]["thinking"] == {"type": "disabled"}
+        assert captured["json"]["response_format"] == {"type": "json_object"}
