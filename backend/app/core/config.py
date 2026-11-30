@@ -80,6 +80,8 @@ class Settings(BaseSettings):
     llm_max_concurrency: int = 8
     llm_timeout_seconds: float = 120.0
     llm_daily_call_limit_per_user: int = 300
+    # V4.1 批改护栏：被标记（作答含注入 / 判分缺证据）时再用同一模型链做一次「逐字摘证据」复核（多一次调用，默认关）
+    llm_grade_verifier_enabled: bool = False
     deepseek_api_key: str = ""
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-chat"

@@ -35,6 +35,7 @@ from app.models.study import (
     ExtractedQuestion,
     PreviewQuestionEdit,
     ReviewCardState,
+    RubricCheck,
     RubricGradeResult,
     RubricItem,
 )
@@ -994,8 +995,11 @@ async def _grade_one(question: dict, user_answer: str, user_id: int = 0) -> tupl
         )
         cached = await llm_cache.get_cached(redis, key)
         if cached and isinstance(cached.get("checks"), list):
-            checks = grading_service.parse_rubric_checks(cached)
-            return grading_service.score_checks(rubrics, checks), "llm"
+            # 缓存是服务端护栏之后写入的可信数据：保留审计标记（guard_flag / guard）
+            checks = [RubricCheck.model_validate(c) for c in cached["checks"] if isinstance(c, dict) and c.get("rubric_id")]
+            hit = grading_service.score_checks(rubrics, checks)
+            hit.guard = cached.get("guard")
+            return hit, "llm"
         if not await _consume_budget(user_id):
             logger.warning("study_llm_budget_exceeded", user_id=user_id)
         else:
@@ -1003,7 +1007,9 @@ async def _grade_one(question: dict, user_answer: str, user_id: int = 0) -> tupl
                 result = await study_llm.run_grading(
                     llm, question["stem"], question["standard_answer"], rubrics, user_answer
                 )
-                await llm_cache.set_cached(redis, key, {"checks": [c.model_dump() for c in result.checks]})
+                await llm_cache.set_cached(
+                    redis, key, {"checks": [c.model_dump() for c in result.checks], "guard": result.guard}
+                )
                 return result, "llm"
             except Exception as exc:
                 logger.warning("study_llm_grade_failed_fallback", error=str(exc))

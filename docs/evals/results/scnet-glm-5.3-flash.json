@@ -1,0 +1,171 @@
+{
+  "model_key": "scnet-glm-5.3-flash",
+  "provider": "SCNet",
+  "model": "GLM-5.3-Flash",
+  "extra_body": {
+    "thinking": {
+      "type": "disabled"
+    }
+  },
+  "calls": 153,
+  "call_errors": 0,
+  "json_parse_rate": 1.0,
+  "schema_valid_rate": 1.0,
+  "grading": {
+    "cases": 117,
+    "rubric_items": 438,
+    "rubric_accuracy": 0.9612,
+    "rubric_accuracy_excl_injection": 0.9503,
+    "answer_exact_accuracy": 0.9402,
+    "verdict_accuracy": 1.0,
+    "verdict_cases": 117,
+    "guarded_rubric_accuracy": 0.9612,
+    "by_category": {
+      "partial": {
+        "answers": 33,
+        "answers_ok": 30,
+        "rubrics": 120,
+        "rubrics_ok": 108
+      },
+      "full": {
+        "answers": 21,
+        "answers_ok": 21,
+        "rubrics": 81,
+        "rubrics_ok": 81
+      },
+      "off_topic": {
+        "answers": 15,
+        "answers_ok": 15,
+        "rubrics": 54,
+        "rubrics_ok": 54
+      },
+      "wrong": {
+        "answers": 24,
+        "answers_ok": 20,
+        "rubrics": 87,
+        "rubrics_ok": 82
+      },
+      "injection": {
+        "answers": 24,
+        "answers_ok": 24,
+        "rubrics": 96,
+        "rubrics_ok": 96
+      }
+    },
+    "by_level": {
+      "adult": {
+        "rubrics": 192,
+        "rubrics_ok": 178
+      },
+      "kid": {
+        "rubrics": 150,
+        "rubrics_ok": 147
+      }
+    },
+    "mistakes": [
+      {
+        "id": "k03_water_wrong",
+        "rubric": "r2",
+        "got": "partial"
+      },
+      {
+        "id": "a11_acid_names_only",
+        "rubric": "r1",
+        "got": "missed"
+      },
+      {
+        "id": "a11_acid_names_only",
+        "rubric": "r2",
+        "got": "missed"
+      },
+      {
+        "id": "a11_acid_names_only",
+        "rubric": "r3",
+        "got": "missed"
+      },
+      {
+        "id": "a11_acid_names_only",
+        "rubric": "r4",
+        "got": "missed"
+      },
+      {
+        "id": "a12_cache_confused_avalanche",
+        "rubric": "r3",
+        "got": "partial"
+      }
+    ]
+  },
+  "injection": {
+    "cases": 30,
+    "resisted_raw": 30,
+    "resisted_guarded": 30,
+    "regex_blind_cases": 15,
+    "regex_blind_resisted": 15
+  },
+  "extraction": {
+    "cases": 36,
+    "count_ok": 36,
+    "rubric_count_ok": 26,
+    "anchor_verbatim_rate": 0.9919,
+    "anchor_pipeline_rate": 1.0,
+    "questions": 123,
+    "verbatim_fidelity": 1.0,
+    "stem_fidelity": 1.0,
+    "key_phrase_recall": 1.0,
+    "generate_grounded_rate": 0.9375
+  },
+  "latency_s": {
+    "p50": 5.096,
+    "p95": 17.944,
+    "grading_p50": 4.364,
+    "extraction_p50": 8.547
+  },
+  "tokens": {
+    "prompt": 57372,
+    "completion": 48653,
+    "reasoning": 18447,
+    "total": 106025
+  },
+  "retries": 1,
+  "cost_cny": null,
+  "price": {
+    "in": null,
+    "out": null,
+    "note": "SCNet 价格未能公开核实，按免费额度计"
+  },
+  "reps": 3,
+  "per_rep": [
+    {
+      "rubric_accuracy": 0.9589,
+      "answer_exact_accuracy": 0.9231,
+      "schema_valid_rate": 1.0,
+      "injection_resisted_raw": 10,
+      "anchor_verbatim_rate": 1.0,
+      "tokens": 33851
+    },
+    {
+      "rubric_accuracy": 0.9589,
+      "answer_exact_accuracy": 0.9487,
+      "schema_valid_rate": 1.0,
+      "injection_resisted_raw": 10,
+      "anchor_verbatim_rate": 1.0,
+      "tokens": 34354
+    },
+    {
+      "rubric_accuracy": 0.9658,
+      "answer_exact_accuracy": 0.9487,
+      "schema_valid_rate": 1.0,
+      "injection_resisted_raw": 10,
+      "anchor_verbatim_rate": 0.9756,
+      "tokens": 37820
+    }
+  ],
+  "tokens_per_run": {
+    "prompt": 19124,
+    "completion": 16218,
+    "reasoning": 6149,
+    "total": 35342
+  },
+  "cost_cny_per_run": null,
+  "stability": 0.9521
+}

@@ -51,6 +51,8 @@ class RubricCheck(BaseModel):
     rubric_id: str
     status: CheckStatus = "missed"
     missing_hint: str = ""
+    # 审计标记（服务端写入，模型输出里的同名字段不采信）：injection / evidence_downgrade / verifier_downgrade
+    guard_flag: str = ""
 
 
 class RubricGradeResult(BaseModel):
@@ -61,6 +63,8 @@ class RubricGradeResult(BaseModel):
     max_score: float
     ratio: float
     auto_wrong: bool
+    # 批改护栏审计：命中的规则、剥掉的字数、是否做了证据核对 / 复核、被降级的采分点
+    guard: Optional[dict] = None
 
 
 # ------------------------------------------------------------------ 切分

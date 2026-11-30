@@ -8,7 +8,8 @@ from typing import Optional, Protocol
 import httpx
 import structlog
 
-from app.agent.guardrails import guard_grade_checks
+from app.agent import grade_verifier
+from app.agent.guardrails import inspect_answer
 from app.agent.reliability import (
     CircuitBreaker,
     LLMCallError,
@@ -251,9 +252,40 @@ async def run_extraction(
 
 
 async def run_grading(
-    llm: StudyLLM, stem: str, standard_answer: str, rubrics: list[RubricItem], user_answer: str
+    llm: StudyLLM, stem: str, standard_answer: str, rubrics: list[RubricItem], user_answer: str,
+    *, verifier_enabled: Optional[bool] = None,
 ) -> RubricGradeResult:
-    system, user = build_grade_prompt(stem, standard_answer, rubrics, user_answer)
+    """批改主链路（纵深防御）：规则层识别并剥离针对阅卷的指令 → <untrusted_data> 包裹送模型 →
+    证据层核对被标记的判定 →（可选）模型复核 → 服务端计分，审计信息写入 result.guard。"""
+    report = inspect_answer(user_answer)
+    if report.detected and not grade_verifier.has_substance(report.sanitized):
+        verified = grade_verifier.verify_checks(rubrics, [], report)  # 剥完只剩指令：不调模型，全部 missed
+        result = score_checks(rubrics, verified.checks)
+        result.guard = verified.audit(report)
+        _log_guard(result.guard)
+        return result
+    system, user = build_grade_prompt(stem, standard_answer, rubrics, report.sanitized)
     raw = await llm.complete(system, user)
-    checks = guard_grade_checks(parse_rubric_checks(extract_json(raw)), user_answer)
-    return score_checks(rubrics, checks)
+    verified = grade_verifier.verify_checks(rubrics, parse_rubric_checks(extract_json(raw)), report)
+    checks, verifier = verified.checks, "off"
+    if verifier_enabled is None:
+        verifier_enabled = bool(getattr(get_settings(), "llm_grade_verifier_enabled", False))
+    if verified.flagged and verifier_enabled and not any(c.status != "missed" for c in checks):
+        verifier = "not_needed"  # 证据层之后已全部 missed，不再多花一次调用
+    elif verified.flagged and verifier_enabled:
+        try:
+            checks, extra = await grade_verifier.second_opinion(llm, stem, rubrics, checks, report.sanitized)
+            verified.downgraded += [rid for rid in extra if rid not in verified.downgraded]
+            verifier = "ran"
+        except Exception as exc:  # 复核失败不影响主链路：保留证据层结果
+            logger.warning("grade_verifier_failed", error=str(exc))
+            verifier = "failed"
+    result = score_checks(rubrics, checks)
+    result.guard = verified.audit(report, verifier)
+    _log_guard(result.guard)
+    return result
+
+
+def _log_guard(guard: Optional[dict]) -> None:
+    if guard:
+        logger.warning("grading_guard_flagged", **guard)

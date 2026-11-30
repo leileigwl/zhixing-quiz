@@ -17,7 +17,8 @@ def grade_cache_key(stem: str, standard_answer: str, rubrics: list[dict], user_a
         [stem.strip(), standard_answer.strip(), [(r.get("id"), r.get("text")) for r in rubrics], user_answer.strip()],
         ensure_ascii=False,
     )
-    return "zx:v4:grade:" + hashlib.sha256(payload.encode()).hexdigest()
+    # v41g：批改护栏上线后换前缀，不复用护栏前写入的结果
+    return "zx:v41g:grade:" + hashlib.sha256(payload.encode()).hexdigest()
 
 
 async def get_cached(redis: Any, key: str) -> dict | None:
