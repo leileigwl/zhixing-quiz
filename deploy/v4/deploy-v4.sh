@@ -8,13 +8,15 @@
 #   bash deploy/v4/deploy-v4.sh web <h5.tar.gz>    # 发布 H5 产物（tar 包根目录即 frontend/dist-h5/ 的内容）
 #   bash deploy/v4/deploy-v4.sh status             # 容器、健康检查、内存
 #   bash deploy/v4/deploy-v4.sh rollback           # 后端回滚到 zhixing-v4-backend:prev；H5 回滚到 h5.prev
+#   bash deploy/v4/deploy-v4.sh backup             # 立即备份 zhixing_v4 库一次（专用用户，复用 deploy/backup-mysql.sh）
+#   bash deploy/v4/deploy-v4.sh backup-cron        # 安装 /etc/cron.d/zhixing-v4-backup（每天 03:45，保留 14 天）
 #
 # 只动 V4 自己的东西：compose 项目 zhixing-v4、镜像 zhixing-v4-backend:*、
 #   /etc/nginx/sites-available/zhixing-v4.conf、/var/www/zhixing-v4/h5。
 # 绝不触碰 V3（zhixing-quiz-prod-*、/opt/zhixing-quiz、/var/www/zhixing-quiz、study / vmark 站点）。
 # 本脚本不会打印任何密钥。
 #
-# 可用环境变量覆盖：V4_HOME DOMAIN WEB_ROOT V4_API_PORT MIN_AVAILABLE_MB
+# 可用环境变量覆盖：V4_HOME DOMAIN WEB_ROOT V4_API_PORT MIN_AVAILABLE_MB V4_BACKUP_DIR V4_BACKUP_RETENTION_DAYS
 
 set -euo pipefail
 
@@ -28,6 +30,8 @@ V3_ENV="${V3_ENV:-/opt/zhixing-quiz/backend/.env}"
 V3_MYSQL="${V4_MYSQL_HOST:-zhixing-quiz-prod-mysql-1}"
 V3_NETWORK="${V4_DOCKER_NETWORK:-zhixing-quiz-prod_default}"
 IMAGE="zhixing-v4-backend"
+V4_BACKUP_DIR="${V4_BACKUP_DIR:-/var/backups/zhixing-v4}"
+V4_BACKUP_RETENTION_DAYS="${V4_BACKUP_RETENTION_DAYS:-14}"
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ENV_FILE="$V4_HOME/backend.env"
@@ -210,6 +214,40 @@ cmd_rollback() {
   fi
 }
 
+# V4 库备份：复用 deploy/backup-mysql.sh（校验 gzip / CREATE TABLE / Dump completed + 按天清理），
+# 只换成 V4 的 env、专用账号、独立目录与锁；不改 V3 的 /etc/cron.d/zhixing-quiz-backup。
+cmd_backup() {
+  check_secret_file "$ENV_FILE"
+  ENV_FILE="$ENV_FILE" DUMP_USER=zhixing_v4 BACKUP_DIR="$V4_BACKUP_DIR" \
+    RETENTION_DAYS="$V4_BACKUP_RETENTION_DAYS" COMPOSE_PROJECT=zhixing-quiz-prod \
+    LOCK_FILE=/run/lock/zhixing-v4-backup.lock \
+    bash "$REPO_DIR/deploy/backup-mysql.sh"
+}
+
+cmd_backup_cron() {
+  local cron_file=/etc/cron.d/zhixing-v4-backup
+  # cron 文件里只有脚本路径，没有任何密码；密码由 backup-mysql.sh 运行时从 backend.env 读取
+  cat > "$cron_file" <<CRON
+# 知行快刷 V4 zhixing_v4 库每日备份（由 deploy/v4/deploy-v4.sh backup-cron 生成；宿主机时区 Asia/Shanghai）
+# 与 V3 的 /etc/cron.d/zhixing-quiz-backup（03:30）错开，互不影响
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+45 3 * * * root V4_HOME=$V4_HOME /bin/bash $REPO_DIR/deploy/v4/deploy-v4.sh backup >> /var/log/zhixing-v4-backup.log 2>&1
+CRON
+  chmod 644 "$cron_file"
+  cat > /etc/logrotate.d/zhixing-v4-backup <<'ROTATE'
+/var/log/zhixing-v4-backup.log {
+  monthly
+  rotate 6
+  compress
+  missingok
+  notifempty
+}
+ROTATE
+  systemctl reload cron 2>/dev/null || true
+  log "已安装 $cron_file（每天 03:45），日志 /var/log/zhixing-v4-backup.log，备份目录 $V4_BACKUP_DIR（保留 ${V4_BACKUP_RETENTION_DAYS} 天）"
+}
+
 case "${1:-}" in
   preflight) cmd_preflight ;;
   init-db)   cmd_init_db ;;
@@ -218,5 +256,7 @@ case "${1:-}" in
   web)       shift; cmd_web "${1:-}" ;;
   status)    cmd_status ;;
   rollback)  cmd_rollback ;;
-  *) sed -n '2,12p' "$0"; exit 1 ;;
+  backup)    cmd_backup ;;
+  backup-cron) cmd_backup_cron ;;
+  *) sed -n '2,14p' "$0"; exit 1 ;;
 esac

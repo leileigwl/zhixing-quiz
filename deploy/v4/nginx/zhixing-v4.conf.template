@@ -1,7 +1,7 @@
 # 知行快刷 V4 独立实例：H5 静态 + /api 反向代理（宿主机 Nginx）
 # __DOMAIN__ / __WEB_ROOT__ / __API_UPSTREAM__ 由 deploy/v4/deploy-v4.sh 渲染替换
 # 只包含 __DOMAIN__ 一个站点，不触碰 study / vmark 等其他 server block。
-# 上传：KB_MAX_FILE_SIZE_MB 默认 20（V4.1 整书导入），Nginx 30m 留足 multipart 余量。
+# 上传：KB_MAX_FILE_SIZE_MB 默认 20（V4.1 整书导入），Nginx 22m（20MB 文件 + multipart 余量，与 V3 一致）。
 
 server {
     listen 80;
@@ -41,7 +41,7 @@ server {
     gzip_proxied any;
     gzip_types text/plain text/css text/xml application/json application/javascript application/xml image/svg+xml font/ttf application/vnd.ms-fontobject application/manifest+json;
 
-    client_max_body_size 30m;
+    client_max_body_size 22m;
 
     root __WEB_ROOT__;
     index index.html;
