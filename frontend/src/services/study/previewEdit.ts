@@ -34,12 +34,6 @@ export function removeRubric(list: EditableQuestion[], qi: number, ri: number) {
   return list.map((q, i) => (i === qi ? { ...q, rubrics: q.rubrics.filter((_, j) => j !== ri) } : q))
 }
 
-export function parseScore(raw: string): number {
-  const n = Number(raw)
-  if (!Number.isFinite(n) || n <= 0) return 1
-  return Math.min(10, Math.round(n * 2) / 2)
-}
-
 /** 返回第一条错误；全部合法返回空字符串。会丢弃空文本的采分点。 */
 export function validateEdits(list: EditableQuestion[]): string {
   if (list.length === 0) return '至少保留一道题'
@@ -57,10 +51,16 @@ export function cleanEdits(list: EditableQuestion[]): EditableQuestion[] {
     ...q,
     stem: q.stem.trim(),
     standard_answer: q.standard_answer.trim(),
-    rubrics: q.rubrics.filter((r) => r.text.trim()).map((r) => ({ ...r, text: r.text.trim() })),
+    rubrics: q.rubrics.filter((r) => r.text.trim()).map((r) => ({ ...r, text: r.text.trim(), score: 1 })),
   }))
 }
 
+/** 每个采分点固定 1 分：题目总分 = 非空采分点个数 */
 export function totalScore(q: { rubrics: Rubric[] }): number {
-  return q.rubrics.reduce((sum, r) => sum + (Number(r.score) || 0), 0)
+  return q.rubrics.filter((r) => r.text.trim()).length
+}
+
+/** 章节合计：题目数与采分点数（即总分） */
+export function chapterTotals(list: { rubrics: Rubric[] }[]): { questions: number; points: number } {
+  return { questions: list.length, points: list.reduce((n, q) => n + totalScore(q), 0) }
 }

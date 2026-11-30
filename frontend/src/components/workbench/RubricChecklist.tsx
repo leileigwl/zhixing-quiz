@@ -8,7 +8,7 @@ interface RubricChecklistProps {
   rubrics: Array<Rubric | RubricCheckView>
 }
 
-/** 采分点清单：有批改结果时显示 命中 / 部分 / 遗漏 打勾，否则只列采分点与分值（预览页）。 */
+/** 采分点清单：有批改结果时显示 命中 / 部分 / 遗漏 打勾，否则只列采分点（每个 1 分）。 */
 export default function RubricChecklist({ rubrics }: RubricChecklistProps) {
   return (
     <View className='wb-rubrics'>
@@ -25,7 +25,6 @@ export default function RubricChecklist({ rubrics }: RubricChecklistProps) {
                 <Text className='wb-item-meta'>{r.missing_hint}</Text>
               ) : null}
             </View>
-            <Text className='wb-chip'>{`${r.score} 分`}</Text>
           </View>
         )
       })}

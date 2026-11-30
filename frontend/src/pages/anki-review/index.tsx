@@ -9,6 +9,7 @@ import type { DueReviewItem, ReviewGradeResult, ReviewRating } from '../../servi
 import RubricChecklist from '../../components/workbench/RubricChecklist'
 import MarkdownView from '../../components/workbench/MarkdownView'
 import IcpFooter from '../../components/IcpFooter'
+import ProgressLine from '../../components/workbench/ProgressLine'
 
 const RATINGS: ReviewRating[] = ['again', 'hard', 'good']
 
@@ -99,9 +100,7 @@ export default function AnkiReviewPage() {
           </Text>
         </View>
       </View>
-      <View className='wb-progress'>
-        <View className='wb-progress-bar' style={{ width: `${Math.round((index / queue.length) * 100)}%` }} />
-      </View>
+      <ProgressLine percent={(index / queue.length) * 100} />
 
       <View className='wb-card' style={{ marginTop: '20px' }}>
         <Text className='wb-item-title'>{card.stem}</Text>

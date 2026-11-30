@@ -89,7 +89,7 @@ export function respond(profile: MockProfile, method: string, url: string, body:
     return ok({
       chapter_id: 'ch2', title: CHAPTERS[1].title, extract_status: 'preview', extract_error: null,
       handout_markdown: '准备资料时，**讲义加配套答案**效果最稳定。',
-      questions: [{ question_uid: 'q9', order_index: 1, stem: '哪种资料组合效果最稳定？', standard_answer: '讲义加配套答案。', source_anchor: '讲义加配套答案', rubrics: [{ id: 'r1', text: '讲义加配套答案', score: 2 }] }],
+      questions: [{ question_uid: 'q9', order_index: 1, stem: '哪种资料组合效果最稳定？', standard_answer: '讲义加配套答案。', source_anchor: '讲义加配套答案', rubrics: [{ id: 'r1', text: '讲义加配套答案', score: 1 }] }],
       rubric_total: 1,
     })
   }

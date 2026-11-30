@@ -100,7 +100,7 @@ export default function TodayPage() {
         </View>
 
         <View className='wb-col'>
-          <View className='wb-card'>
+          <View className='wb-card wb-card-sky'>
             <View className='wb-row'>
               <View className='wb-col'>
                 <Text className='wb-item-title'>导入新资料</Text>

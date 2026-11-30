@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
-import { Image, Input, Switch, Text, View } from '@tarojs/components'
+import { Image, Input, Text, View } from '@tarojs/components'
+import { Switch } from '@nutui/nutui-react-taro'
 import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
 import {
   getCachedUser,
@@ -180,7 +181,7 @@ export default function ProfilePage() {
                 <Text className='wb-item-title'>每日复习邮件提醒</Text>
                 <Text className='wb-item-meta'>每天 8 点，有到期重错题时发一封，只写题数不写答案</Text>
               </View>
-              <Switch checked={reminder} color='#5b4cf0' onChange={(e) => void savePrefs({ reminder: e.detail.value })} />
+              <Switch checked={reminder} onChange={(value) => void savePrefs({ reminder: value })} />
             </View>
             <View className='wb-list-item'>
               <View className='wb-col'>

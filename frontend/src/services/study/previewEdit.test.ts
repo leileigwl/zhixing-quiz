@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   addRubric,
+  chapterTotals,
   cleanEdits,
-  parseScore,
   patchQuestion,
   patchRubric,
   removeQuestion,
@@ -31,8 +31,10 @@ describe('previewEdit', () => {
     expect('order_index' in edited[0]).toBe(false)
     const withRubric = addRubric(edited, 0)
     expect(withRubric[0].rubrics).toHaveLength(2)
-    const patched = patchRubric(withRubric, 0, 1, { text: ' 独立地址空间 ', score: 1.5 })
-    expect(totalScore(patched[0])).toBe(3.5)
+    expect(totalScore(withRubric[0])).toBe(1) // 空采分点不计分
+    const patched = patchRubric(withRubric, 0, 1, { text: ' 独立地址空间 ' })
+    expect(totalScore(patched[0])).toBe(2)
+    expect(chapterTotals(patched)).toEqual({ questions: 2, points: 3 })
     expect(removeRubric(patched, 0, 0)[0].rubrics.map((r) => r.text)).toEqual([' 独立地址空间 '])
     expect(removeQuestion(patched, 1)).toHaveLength(1)
   })
@@ -46,13 +48,7 @@ describe('previewEdit', () => {
     const cleaned = cleanEdits(addRubric(patchQuestion(base, 0, { stem: ' a ' }), 0))
     expect(cleaned[0].stem).toBe('a')
     expect(cleaned[0].rubrics).toHaveLength(1)
+    expect(cleaned[0].rubrics[0].score).toBe(1)
   })
 
-  it('parses scores', () => {
-    expect(parseScore('2')).toBe(2)
-    expect(parseScore('1.3')).toBe(1.5)
-    expect(parseScore('abc')).toBe(1)
-    expect(parseScore('-1')).toBe(1)
-    expect(parseScore('99')).toBe(10)
-  })
 })

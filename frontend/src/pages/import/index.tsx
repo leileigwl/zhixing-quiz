@@ -78,7 +78,7 @@ export default function ImportPage() {
 
   const fileSlot = (which: 'material' | 'answer', file: File | null, label: string, hint: string) => (
     <View className={`wb-drop zx-press ${file ? 'is-filled' : ''}`} onClick={() => (which === 'material' ? materialRef : answerRef).current?.click()}>
-      <LineIcon name={file ? 'file' : 'upload'} size={22} color='#4a3ad8' />
+      <LineIcon name={file ? 'file' : 'upload'} size={22} color='#18191e' />
       <View className='wb-col'>
         <Text className='wb-item-title'>{file ? file.name : label}</Text>
         <Text className='wb-item-meta'>{file ? `${Math.max(1, Math.round(file.size / 1024))} KB · 点击更换` : hint}</Text>

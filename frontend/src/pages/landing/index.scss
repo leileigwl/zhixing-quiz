@@ -518,7 +518,7 @@
   width: 84Px;
   height: 84Px;
   border-radius: 50%;
-  background: conic-gradient(#5b4cf0 0%, #db2777 calc(var(--p) * 1%), var(--surface-soft) 0);
+  background: conic-gradient(#18191e 0%, #18191e calc(var(--p) * 1%), var(--surface-soft) 0);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -689,7 +689,7 @@
 }
 
 .ld-feature.is-ai {
-  --feature-color: #5b4cf0;
+  --feature-color: #18191e;
   --feature-soft: var(--brand-50);
 }
 

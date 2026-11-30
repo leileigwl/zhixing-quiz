@@ -210,7 +210,7 @@
 /* V3.0 色彩层：品牌渐变选中态 / 渐变 CTA / 彩色品牌标 */
 /* #ifdef h5 */
 .zx-brand-mark .bm-a {
-  background: #b9b0ff;
+  background: var(--accent-sky);
 }
 
 .zx-brand-mark .bm-b {
@@ -222,13 +222,13 @@
 }
 
 .zx-sn-item.is-active {
-  background: var(--grad-brand);
+  background: var(--ink-900);
   color: #ffffff;
-  box-shadow: 0 10Px 22Px -12Px rgba(91, 76, 240, 0.65);
+  box-shadow: none;
 }
 
 .zx-sn-cta {
-  background: var(--grad-warm);
+  background: var(--accent-butter);
   color: var(--ink-900);
 }
 

@@ -16,7 +16,7 @@ export default function EmptyState({ icon = 'sparkle', title, desc, actionText, 
   return (
     <View className={`zx-empty ${className}`}>
       <View className='zx-empty-icon'>
-        <LineIcon name={icon} size={22} color='#4a3ad8' />
+        <LineIcon name={icon} size={22} color='#18191e' />
       </View>
       <Text className='zx-empty-title'>{title}</Text>
       {desc ? <Text className='zx-empty-desc'>{desc}</Text> : null}

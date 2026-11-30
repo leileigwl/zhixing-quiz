@@ -7,8 +7,8 @@ import { pageParam, replaceTo, studyUrl } from '../../services/study/routes'
 import { GRANULARITY_LABEL } from '../../services/study/reviewModel'
 import {
   addRubric,
+  chapterTotals,
   cleanEdits,
-  parseScore,
   patchQuestion,
   patchRubric,
   removeQuestion,
@@ -87,7 +87,7 @@ export default function PreviewPage() {
   }
 
   const status = preview?.extract_status
-  const rubricTotal = edits.reduce((n, q) => n + q.rubrics.length, 0)
+  const totals = chapterTotals(edits)
 
   return (
     <View className='zx-rpage wb-page'>
@@ -96,7 +96,7 @@ export default function PreviewPage() {
           <Text className='wb-eyebrow'>解析预览</Text>
           <Text className='wb-title'>{preview?.title || '加载中…'}</Text>
           {status === 'preview' || status === 'ready' ? (
-            <Text className='wb-sub'>{`从你的资料里抽出 ${edits.length} 道题、${rubricTotal} 个采分点。看一眼，不对就直接改。`}</Text>
+            <Text className='wb-sub'>{`从你的资料里抽出 ${totals.questions} 道题、${totals.points} 个采分点，满分 ${totals.points} 分（每个采分点 1 分）。不对就直接改。`}</Text>
           ) : null}
         </View>
       </View>
@@ -141,17 +141,10 @@ export default function PreviewPage() {
                 </View>
                 <Text className='wb-field-label'>题干</Text>
                 <Textarea className='wb-textarea' autoHeight value={q.stem} maxlength={2000} onInput={(e) => update(patchQuestion(edits, qi, { stem: e.detail.value }))} />
-                <Text className='wb-field-label'>采分点</Text>
+                <Text className='wb-field-label'>采分点（每个 1 分）</Text>
                 {q.rubrics.map((r, ri) => (
                   <View key={ri} className='wb-row' style={{ marginBottom: '10px' }}>
                     <Input className='wb-input' value={r.text} onInput={(e) => update(patchRubric(edits, qi, ri, { text: e.detail.value }))} />
-                    <Input
-                      className='wb-input'
-                      style={{ width: '90px', flex: 'none' }}
-                      type='digit'
-                      value={String(r.score)}
-                      onBlur={(e) => update(patchRubric(edits, qi, ri, { score: parseScore(e.detail.value) }))}
-                    />
                     <Text className='wb-chip zx-press' onClick={() => update(removeRubric(edits, qi, ri))}>✕</Text>
                   </View>
                 ))}

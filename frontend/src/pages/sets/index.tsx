@@ -9,12 +9,14 @@ import type { LearningSetItem, SourceMode } from '../../services/study/types'
 import ResponsiveNav from '../../components/ResponsiveNav'
 import IcpFooter from '../../components/IcpFooter'
 import EmptyState from '../../components/EmptyState'
+import ProgressLine from '../../components/workbench/ProgressLine'
+import StatusTag, { type TagTone } from '../../components/workbench/StatusTag'
 
-const MODE_LABEL: Record<SourceMode, { text: string; cls: string }> = {
-  single_article: { text: '单篇文章', cls: 'is-sky' },
-  book_mixed: { text: '书 / 课程', cls: 'is-brand' },
-  paired: { text: '讲义 + 答案', cls: 'is-ok' },
-  starter_guide: { text: '官方指南', cls: 'is-butter' },
+const MODE_LABEL: Record<SourceMode, { text: string; tone: TagTone }> = {
+  single_article: { text: '单篇文章', tone: 'sky' },
+  book_mixed: { text: '书 / 课程', tone: 'ink' },
+  paired: { text: '讲义 + 答案', tone: 'ok' },
+  starter_guide: { text: '官方指南', tone: 'butter' },
 }
 
 /** Tab 2「学习集」：所有学习集（不做文件夹分类），按最近学习排序 */
@@ -66,13 +68,13 @@ export default function SetsPage() {
         return (
           <View key={s.set_id} className='wb-card zx-press' onClick={() => go(studyUrl.setDetail(s.set_id))}>
             <View className='wb-row'>
-              <Text className={`wb-chip ${mode.cls}`}>{mode.text}</Text>
-              {s.error_count > 0 ? <Text className='wb-chip is-warn'>{`${s.error_count} 道重错`}</Text> : null}
+              <StatusTag tone={mode.tone}>{mode.text}</StatusTag>
+              {s.error_count > 0 ? <StatusTag tone='warn'>{`${s.error_count} 道重错`}</StatusTag> : null}
             </View>
             <Text className='wb-item-title' style={{ marginTop: '12px' }}>{s.title}</Text>
             <Text className='wb-item-meta'>{setSubtitle(s.ready_chapters, s.chapter_count, 0)}</Text>
-            <View className='wb-progress' style={{ marginTop: '12px' }}>
-              <View className='wb-progress-bar' style={{ width: `${pct}%` }} />
+            <View style={{ marginTop: '12px' }}>
+              <ProgressLine percent={pct} />
             </View>
           </View>
         )

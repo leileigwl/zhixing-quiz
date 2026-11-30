@@ -39,22 +39,38 @@
   margin-top: 8px;
 }
 
+/* MOVEPOP：纯白卡片无硬边框，24px 圆角 + 微弱弥散阴影 */
 .wb-card {
   background: var(--surface-card);
-  border-radius: 36px;
-  padding: 32px;
+  border-radius: 48px;
+  padding: 36px;
   margin-bottom: 24px;
-  box-shadow: 0 8px 28px rgba(20, 21, 26, 0.04);
+  box-shadow: 0 8px 24px rgba(20, 21, 26, 0.035);
 }
 
+/* 焦点卡：奶油黄（待复习 / 本轮得分），黑曜石文字 */
 .wb-card-hero {
-  background: var(--grad-brand);
-  color: #fff;
+  background: var(--accent-butter);
+  color: var(--ink-900);
 
   .wb-sub,
   .wb-eyebrow {
-    color: rgba(255, 255, 255, 0.82);
+    color: rgba(24, 25, 30, 0.68);
   }
+
+  .wb-eyebrow {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 4px 16px;
+    border-radius: 999px;
+    background: rgba(24, 25, 30, 0.08);
+    font-weight: 600;
+  }
+}
+
+/* 次焦点卡：雾天蓝（导入 / 主攻） */
+.wb-card-sky {
+  background: var(--accent-sky);
 }
 
 .wb-section-title {
@@ -117,8 +133,8 @@
   }
 
   &.is-light {
-    background: #fff;
-    color: var(--brand-600);
+    background: var(--ink-900);
+    color: #fff;
   }
 
   &.is-danger {
@@ -149,7 +165,7 @@
   color: var(--ink-600);
   white-space: nowrap;
 
-  &.is-brand { background: var(--brand-50); color: var(--brand-700); }
+  &.is-brand { background: var(--ink-900); color: #fff; }
   &.is-ok { background: var(--ok-bg); color: var(--ok); }
   &.is-warn { background: var(--warn-bg); color: var(--warn-red); }
   &.is-butter { background: var(--butter-50); color: var(--butter-700); }
@@ -200,8 +216,8 @@
   color: var(--ink-600);
 
   &.is-active {
-    background: #fff;
-    color: var(--brand-700);
+    background: var(--ink-900);
+    color: #fff;
     font-weight: 650;
     box-shadow: 0 4px 12px rgba(20, 21, 26, 0.06);
   }
@@ -237,7 +253,7 @@
 
 .wb-drop {
   border: 2px dashed var(--ds-border);
-  background: var(--brand-50);
+  background: var(--bg-canvas);
   border-radius: 28px;
   padding: 32px;
   display: flex;
@@ -266,8 +282,8 @@
   blockquote {
     margin: 16px 0;
     padding: 12px 24px;
-    border-left: 6px solid var(--brand-500);
-    background: var(--brand-50);
+    border-left: 6px solid var(--accent-butter);
+    background: #faf8f2;
     border-radius: 0 16px 16px 0;
     color: var(--ink-700);
   }
@@ -287,7 +303,7 @@
     font-size: 0.9em;
   }
   pre code { background: transparent; padding: 0; }
-  mark { background: var(--butter-50); box-shadow: inset 0 -0.5em 0 var(--accent-butter); padding: 0 2px; }
+  mark { background: transparent; box-shadow: inset 0 -0.55em 0 var(--accent-butter); padding: 0 2px; color: inherit; }
   hr { border: none; border-top: 1px solid var(--hairline); margin: 24px 0; }
 }
 
@@ -355,7 +371,7 @@
 
 .wb-progress-bar {
   height: 100%;
-  background: var(--grad-cool);
+  background: var(--ink-900);
   border-radius: 999px;
   transition: width 240ms ease-out;
 }

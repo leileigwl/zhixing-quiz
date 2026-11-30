@@ -151,7 +151,7 @@ test.describe('学习闭环（mock 后端）', () => {
     const calls = await installMockApi(context, 'newUser')
     await page.goto('/#/pages/preview/index?chapterId=ch2')
     const preview = visiblePage(page)
-    await expect(preview.getByText('从你的资料里抽出 1 道题、1 个采分点。看一眼，不对就直接改。')).toBeVisible()
+    await expect(preview.getByText('从你的资料里抽出 1 道题、1 个采分点，满分 1 分（每个采分点 1 分）。不对就直接改。')).toBeVisible()
     await preview.getByText('定位').click()
     await expect(preview.locator('.wb-md mark')).toHaveText('讲义加配套答案')
     await preview.getByText('确认入库，开始学习').click()
