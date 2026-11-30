@@ -39,8 +39,6 @@ export default defineConfig({
         'src/components/SideNav/**/*.{ts,tsx}',
         'src/components/ResponsiveNav/**/*.tsx',
         'src/components/IcpFooter/**/*.tsx',
-        'src/components/ProgressRing/**/*.{ts,tsx}',
-        'src/components/OnboardingSteps/**/*.tsx',
         'src/pages/landing/**/*.{ts,tsx}',
         'src/pages/login/index.tsx',
         'config/apiBaseUrl.ts',
