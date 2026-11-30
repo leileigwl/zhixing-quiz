@@ -9,6 +9,7 @@ import type { LearningSetItem, ReviewSummary } from '../../services/study/types'
 import { setNavDueCount } from '../../components/SideNav/navBadge'
 import ResponsiveNav from '../../components/ResponsiveNav'
 import IcpFooter from '../../components/IcpFooter'
+import DemoBanner from '../../components/DemoBanner'
 import LineIcon from '../../components/LineIcon'
 import EmptyState from '../../components/EmptyState'
 
@@ -49,6 +50,8 @@ export default function TodayPage() {
           <Text className='wb-title'>{`${nickname}，今天讲出来几道？`}</Text>
         </View>
       </View>
+
+      <DemoBanner />
 
       <View className='wb-grid is-split'>
         <View className='wb-col'>

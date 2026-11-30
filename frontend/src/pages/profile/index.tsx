@@ -19,6 +19,7 @@ import { GRANULARITY_LABEL } from '../../services/study/reviewModel'
 import type { Granularity, ReviewSummary } from '../../services/study/types'
 import ResponsiveNav from '../../components/ResponsiveNav'
 import IcpFooter from '../../components/IcpFooter'
+import DemoBanner from '../../components/DemoBanner'
 import LineIcon from '../../components/LineIcon'
 
 /** Tab 3「我的」：账号（头像 / 昵称 / 退出）+ 重错池总览 + 工作台偏好（默认颗粒度、复习提醒）+ AI 接口预留 */
@@ -115,6 +116,8 @@ export default function ProfilePage() {
           <Text className='wb-title'>学习档案</Text>
         </View>
       </View>
+
+      <DemoBanner />
 
       <View className='wb-grid is-split'>
         <View className='wb-col'>
