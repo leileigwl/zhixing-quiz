@@ -214,6 +214,59 @@ V4_SCHEMA_STATEMENTS: Final[list[str]] = [
         KEY idx_study_tasks_user_status (user_id, status)
     ) {_V4_TABLE_OPTS}
     """,
+    # ---------------------------------------------------------------- V4.1 整书切分 / 队列可靠性
+    f"""
+    CREATE TABLE IF NOT EXISTS study_chapter_chunks (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        chapter_id VARCHAR(64) NOT NULL,
+        set_id VARCHAR(64) NOT NULL,
+        user_id BIGINT UNSIGNED NOT NULL,
+        seq INT NOT NULL,
+        section_title VARCHAR(255) NOT NULL DEFAULT '',
+        start_offset INT NOT NULL,
+        end_offset INT NOT NULL,
+        token_estimate INT NOT NULL,
+        content_hash CHAR(64) NOT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uk_study_chunks_chapter_seq (chapter_id, seq),
+        KEY idx_study_chunks_set (set_id),
+        KEY idx_study_chunks_user_hash (user_id, content_hash),
+        CONSTRAINT fk_study_chunks_chapter_id FOREIGN KEY (chapter_id)
+            REFERENCES learning_chapters (chapter_id) ON DELETE CASCADE ON UPDATE CASCADE
+    ) {_V4_TABLE_OPTS}
+    """,
+    f"""
+    CREATE TABLE IF NOT EXISTS study_jobs (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        job_id VARCHAR(64) NOT NULL,
+        idem_key CHAR(64) NOT NULL,
+        user_id BIGINT UNSIGNED NOT NULL,
+        op VARCHAR(24) NOT NULL,
+        queue VARCHAR(8) NOT NULL DEFAULT 'high',
+        set_id VARCHAR(64) NULL,
+        target_id VARCHAR(64) NOT NULL,
+        task_id VARCHAR(64) NULL,
+        payload_json JSON NOT NULL,
+        status VARCHAR(12) NOT NULL DEFAULT 'queued',
+        attempts INT NOT NULL DEFAULT 0,
+        max_attempts INT NOT NULL DEFAULT 3,
+        last_error VARCHAR(500) NULL,
+        next_run_at DATETIME NULL,
+        started_at DATETIME NULL,
+        finished_at DATETIME NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uk_study_jobs_job_id (job_id),
+        UNIQUE KEY uk_study_jobs_idem (idem_key),
+        KEY idx_study_jobs_user_status (user_id, status, id),
+        KEY idx_study_jobs_set_target (set_id, target_id, id),
+        KEY idx_study_jobs_status_next (status, next_run_at),
+        CONSTRAINT fk_study_jobs_user_id FOREIGN KEY (user_id) REFERENCES users (id)
+            ON DELETE CASCADE ON UPDATE CASCADE
+    ) {_V4_TABLE_OPTS}
+    """,
 ]
 
 SCHEMA_STATEMENTS.extend(V4_SCHEMA_STATEMENTS)
@@ -238,6 +291,22 @@ COLUMN_MIGRATIONS: Final[list[tuple[str, str, str]]] = [
 INDEX_MIGRATIONS: Final[list[tuple[str, str, str]]] = [
     ("users", "uk_users_email", "UNIQUE KEY `uk_users_email` (`email`)"),
     ("users", "idx_users_demo_expiry", "KEY `idx_users_demo_expiry` (`is_demo`, `demo_expires_at`)"),
+    # V4.1 热点查询复合索引（与 deploy/sql/v41-indexes.sql 保持一致；启动时幂等补齐）
+    # 学习集列表 ready_chapters 聚合 / 整书进度：按 set 聚合章节状态
+    ("learning_chapters", "idx_learning_chapters_set_status",
+     "KEY `idx_learning_chapters_set_status` (`set_id`, `extract_status`)"),
+    # 重复上传复用：按 (user, material_file_id) 找已有学习集
+    ("learning_sets", "idx_learning_sets_user_material",
+     "KEY `idx_learning_sets_user_material` (`user_id`, `material_file_id`)"),
+    # 学习集列表 error_count 聚合：按 (user, set, status) 数活跃错题卡
+    ("study_review_cards", "idx_study_review_user_set",
+     "KEY `idx_study_review_user_set` (`user_id`, `set_id`, `status`)"),
+    # 「继续上次」草稿 / 个人统计：按 (user, status) 找轮次，updated_at 排序
+    ("practice_rounds", "idx_practice_rounds_user_status",
+     "KEY `idx_practice_rounds_user_status` (`user_id`, `status`, `updated_at`)"),
+    # 个人统计 answers_passed：按 (user, is_error) 计数
+    ("study_answer_records", "idx_study_answer_user_error",
+     "KEY `idx_study_answer_user_error` (`user_id`, `is_error`)"),
 ]
 
 
@@ -355,6 +424,12 @@ async def recover_stale_jobs() -> tuple[int, int]:
                 "UPDATE practice_rounds SET status = 'draft', submitted_at = NULL WHERE status = 'grading'"
             )
             stale_rounds = cursor.rowcount
+            # V4.1 任务状态机：进程内模式下重启即丢失在途任务，标记失败（用户可在进度页重试 / replay）
+            await cursor.execute(
+                "UPDATE study_jobs SET status = 'failed', last_error = '服务重启导致任务中断', "
+                "finished_at = NOW() WHERE status IN ('queued', 'running')"
+            )
+            stale_tasks += cursor.rowcount
 
     if stale_tasks or stale_chapters or stale_rounds:
         logger.warning(

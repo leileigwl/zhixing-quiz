@@ -93,7 +93,10 @@ async def create_set_with_chapters(
     material_file_id: Optional[str], answer_file_id: Optional[str],
     chapters: list[dict],
 ) -> None:
-    """chapters: [{chapter_id, order_index, title, handout_markdown, answer_text}]"""
+    """chapters: [{chapter_id, order_index, title, handout_markdown, answer_text, chunks?}]
+
+    V4.1：chunks（章内分块元数据）与章节同一事务写入，要么整本书都切好、要么都没有。
+    """
     async with transaction() as cur:
         await cur.execute(
             "INSERT INTO learning_sets (set_id, user_id, title, source_mode, is_starter, "
@@ -108,6 +111,86 @@ async def create_set_with_chapters(
                 (ch["chapter_id"], set_id, user_id, ch["order_index"], ch["title"],
                  ch["handout_markdown"], ch.get("answer_text")),
             )
+            if ch.get("chunks"):
+                await insert_chunks(cur, chapter_id=ch["chapter_id"], set_id=set_id, user_id=user_id,
+                                    chunks=ch["chunks"])
+
+
+async def insert_chunks(cur, *, chapter_id: str, set_id: str, user_id: int, chunks: list) -> None:
+    """chunks: chunker_service.Chunk 列表（只存偏移量与哈希，不复制正文）。"""
+    await cur.executemany(
+        "INSERT INTO study_chapter_chunks (chapter_id, set_id, user_id, seq, section_title, start_offset, "
+        "end_offset, token_estimate, content_hash) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        [(chapter_id, set_id, user_id, c.seq, c.section_title[:255], c.start, c.end, c.token_estimate,
+          c.content_hash) for c in chunks],
+    )
+
+
+async def save_chunks(*, chapter_id: str, set_id: str, user_id: int, chunks: list) -> None:
+    """懒回填（V4.1 之前导入的章节没有分块元数据）：先删后插，幂等。"""
+    async with transaction() as cur:
+        await cur.execute("DELETE FROM study_chapter_chunks WHERE chapter_id = %s", (chapter_id,))
+        if chunks:
+            await insert_chunks(cur, chapter_id=chapter_id, set_id=set_id, user_id=user_id, chunks=chunks)
+
+
+async def list_chunks(chapter_id: str) -> list[dict]:
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT seq, section_title, start_offset, end_offset, token_estimate, content_hash "
+            "FROM study_chapter_chunks WHERE chapter_id = %s ORDER BY seq",
+            (chapter_id,),
+        )
+        return list(await cur.fetchall())
+
+
+async def chunk_stats(user_id: int, set_id: str) -> list[dict]:
+    """章节树：每章每小节的块数 / token（一次 GROUP BY，不逐章查询）。"""
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT chapter_id, section_title, MIN(seq) AS first_seq, COUNT(*) AS chunk_count, "
+            "SUM(token_estimate) AS token_estimate FROM study_chapter_chunks "
+            "WHERE set_id = %s AND user_id = %s GROUP BY chapter_id, section_title ORDER BY chapter_id, first_seq",
+            (set_id, user_id),
+        )
+        return list(await cur.fetchall())
+
+
+async def find_set_by_files(
+    user_id: int, material_file_id: str, answer_file_id: Optional[str]
+) -> Optional[dict]:
+    """同一用户重复上传同一份文件（sha256 命中同一 file_id）→ 复用已有学习集。"""
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT set_id, title, source_mode FROM learning_sets WHERE user_id = %s AND material_file_id = %s "
+            "AND answer_file_id <=> %s ORDER BY id DESC LIMIT 1",
+            (user_id, material_file_id, answer_file_id),
+        )
+        return await cur.fetchone()
+
+
+async def list_chapter_states(user_id: int, set_id: str) -> list[dict]:
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT chapter_id, order_index, title, extract_status, extract_error, "
+            "CHAR_LENGTH(handout_markdown) AS char_count FROM learning_chapters "
+            "WHERE set_id = %s AND user_id = %s ORDER BY order_index",
+            (set_id, user_id),
+        )
+        return list(await cur.fetchall())
+
+
+async def get_chapters_content(user_id: int, chapter_ids: list[str]) -> list[dict]:
+    if not chapter_ids:
+        return []
+    placeholders = ", ".join(["%s"] * len(chapter_ids))
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT chapter_id, set_id, order_index, title, handout_markdown, answer_text, extract_status "
+            f"FROM learning_chapters WHERE user_id = %s AND chapter_id IN ({placeholders}) ORDER BY order_index",
+            (user_id, *chapter_ids),
+        )
+        return list(await cur.fetchall())
 
 
 async def claim_starter_seed(user_id: int) -> bool:
@@ -127,21 +210,39 @@ async def has_starter_set(user_id: int) -> bool:
         return (await cur.fetchone()) is not None
 
 
-async def list_sets(user_id: int) -> list[dict]:
+async def list_sets(
+    user_id: int, *, limit: Optional[int] = None, after: Optional[tuple[datetime, int]] = None
+) -> list[dict]:
+    """默认返回全部（兼容旧前端）；传 limit 时 keyset 分页：按 (sort_at, id) 倒序，after 为上一页最后一条。
+
+    相关子查询分别走 idx_learning_chapters_set_status / idx_study_review_user_set（V4.1 补的复合索引）。
+    """
+    where = ""
+    args: list[Any] = [user_id]
+    if after is not None:
+        where = (" AND (COALESCE(s.last_studied_at, s.created_at) < %s OR "
+                 "(COALESCE(s.last_studied_at, s.created_at) = %s AND s.id < %s))")
+        args += [after[0], after[0], after[1]]
+    tail = ""
+    if limit is not None:
+        tail = " LIMIT %s"
+        args.append(limit)
     async with _cursor() as cur:
         await cur.execute(
             """
-            SELECT s.set_id, s.title, s.source_mode, s.is_starter, s.chapter_count,
+            SELECT s.id AS _id, COALESCE(s.last_studied_at, s.created_at) AS _sort_at,
+                   s.set_id, s.title, s.source_mode, s.is_starter, s.chapter_count,
                    s.last_studied_at, s.created_at,
                    (SELECT COUNT(*) FROM learning_chapters c
                      WHERE c.set_id = s.set_id AND c.extract_status = 'ready') AS ready_chapters,
                    (SELECT COUNT(*) FROM study_review_cards r
                      WHERE r.set_id = s.set_id AND r.user_id = s.user_id AND r.status = 'active') AS error_count
             FROM learning_sets s
-            WHERE s.user_id = %s
-            ORDER BY COALESCE(s.last_studied_at, s.created_at) DESC, s.id DESC
-            """,
-            (user_id,),
+            WHERE s.user_id = %s"""
+            + where
+            + " ORDER BY COALESCE(s.last_studied_at, s.created_at) DESC, s.id DESC"
+            + tail,
+            tuple(args),
         )
         return list(await cur.fetchall())
 
@@ -223,13 +324,16 @@ async def update_chapter_extract_state(
         )
 
 
-async def claim_chapter_for_extract(chapter_id: str, user_id: int) -> bool:
-    """原子地把 outlined/failed/preview 章节置为 extracting，防重复触发。"""
+async def claim_chapter_for_extract(
+    chapter_id: str, user_id: int, allowed: tuple[str, ...] = ("outlined", "failed", "preview")
+) -> bool:
+    """原子地把 outlined/failed/preview 章节置为 extracting，防重复触发（整书批量只认 outlined/failed）。"""
+    placeholders = ", ".join(["%s"] * len(allowed))
     async with _cursor() as cur:
         await cur.execute(
             "UPDATE learning_chapters SET extract_status = 'extracting', extract_error = NULL "
-            "WHERE chapter_id = %s AND user_id = %s AND extract_status IN ('outlined', 'failed', 'preview')",
-            (chapter_id, user_id),
+            f"WHERE chapter_id = %s AND user_id = %s AND extract_status IN ({placeholders})",
+            (chapter_id, user_id, *allowed),
         )
         return cur.rowcount == 1
 
@@ -424,6 +528,17 @@ async def mark_round_grading(user_id: int, round_id: str, draft: dict) -> bool:
         return cur.rowcount == 1
 
 
+async def reopen_failed_round(user_id: int, round_id: str) -> bool:
+    """死信重放：failed → grading（草稿仍在，重新批改）。"""
+    async with _cursor() as cur:
+        await cur.execute(
+            "UPDATE practice_rounds SET status = 'grading' WHERE round_id = %s AND user_id = %s "
+            "AND status = 'failed'",
+            (round_id, user_id),
+        )
+        return cur.rowcount == 1
+
+
 async def set_round_status(round_id: str, status: str) -> None:
     async with _cursor() as cur:
         await cur.execute(
@@ -549,21 +664,32 @@ async def upsert_card(cur, *, user_id: int, question_uid: str, chapter_id: str, 
     )
 
 
-async def list_due_cards(user_id: int, now: datetime, limit: int = 50) -> list[dict]:
+async def list_due_cards(
+    user_id: int, now: datetime, limit: int = 50, after: Optional[tuple[datetime, int]] = None
+) -> list[dict]:
+    """到期卡：走 idx_study_review_due (user_id, status, next_review_at)；keyset 游标 (next_review_at, id)。
+
+    复习过程中卡片的 next_review_at 会被改到未来，用 OFFSET 翻页会跳过 / 重复，所以用 keyset。
+    """
+    cursor_sql = ""
+    args: list[Any] = [user_id, now]
+    if after is not None:
+        cursor_sql = " AND (r.next_review_at > %s OR (r.next_review_at = %s AND r.id > %s))"
+        args += [after[0], after[0], after[1]]
+    args.append(limit)
     async with _cursor() as cur:
         await cur.execute(
             """
-            SELECT r.question_uid, r.chapter_id, r.set_id, r.next_review_at, r.repetition,
+            SELECT r.id AS _id, r.question_uid, r.chapter_id, r.set_id, r.next_review_at, r.repetition,
                    q.stem, c.title AS chapter_title, s.title AS set_title
             FROM study_review_cards r
             JOIN study_questions q ON q.question_uid = r.question_uid
             JOIN learning_chapters c ON c.chapter_id = r.chapter_id
             JOIN learning_sets s ON s.set_id = r.set_id
-            WHERE r.user_id = %s AND r.status = 'active' AND q.status = 'active' AND r.next_review_at <= %s
-            ORDER BY r.next_review_at, r.id
-            LIMIT %s
-            """,
-            (user_id, now, limit),
+            WHERE r.user_id = %s AND r.status = 'active' AND q.status = 'active' AND r.next_review_at <= %s"""
+            + cursor_sql
+            + " ORDER BY r.next_review_at, r.id LIMIT %s",
+            tuple(args),
         )
         return list(await cur.fetchall())
 

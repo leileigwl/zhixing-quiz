@@ -1,0 +1,16 @@
+# 知行快刷 V4：首次签发证书前的纯 HTTP 配置（只服务 ACME 校验）
+# __DOMAIN__ 由 deploy/v4/deploy-v4.sh 渲染替换
+server {
+    listen 80;
+    listen [::]:80;
+    server_name __DOMAIN__;
+    server_tokens off;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 404;
+    }
+}

@@ -105,6 +105,16 @@ class ExtractRequest(BaseModel):
     requirements: str = Field(default="", max_length=500)
 
 
+class BulkExtractRequest(BaseModel):
+    """V4.1 整书按需拆题：chapter_ids 与 first_n 二选一，都不传默认前 2 章。"""
+
+    chapter_ids: Optional[list[str]] = Field(default=None, max_length=300)
+    first_n: Optional[int] = Field(default=None, ge=1, le=300)
+    mode: ExtractMode = "auto"
+    granularity: Optional[Granularity] = None
+    requirements: str = Field(default="", max_length=500)
+
+
 class PreviewQuestionEdit(BaseModel):
     question_uid: Optional[str] = None
     stem: str = Field(min_length=1, max_length=2000)
