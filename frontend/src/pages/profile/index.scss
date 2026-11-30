@@ -15,3 +15,10 @@
 .pf-register-btn {
   margin-top: 12px;
 }
+
+/* 桌面双栏：右栏首张卡与左栏顶对齐（不叠加 margin-top） */
+@media (min-width: 1100px) {
+  .wb-grid.is-split > .wb-col > .pf-register:first-child {
+    margin-top: 0;
+  }
+}

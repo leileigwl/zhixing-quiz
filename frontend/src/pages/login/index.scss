@@ -211,6 +211,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 占位符「6 位数字」不跟着验证码字距撑开 */
+.code-input::placeholder,
+.code-input .weui-input::placeholder {
+  letter-spacing: normal;
+  font-weight: 400;
+}
+
 /* ---------- 按钮（≥88 设计 px 高 + 按下态） ---------- */
 .btn-code {
   flex-shrink: 0;
