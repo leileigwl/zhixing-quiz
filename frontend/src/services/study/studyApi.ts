@@ -141,10 +141,21 @@ export const settleReview = (questionUid: string, rating: ReviewRating) =>
 
 export const getReviewSummary = () => request<ReviewSummary>(`${S}/reviews/summary`)
 
-export const getPreferences = () => request<{ default_granularity: Granularity }>(`${S}/preferences`)
+export interface StudyPreferences {
+  default_granularity: Granularity
+  review_reminder_enabled: boolean
+}
 
-export const setPreferences = (granularity: Granularity) =>
-  request(`${S}/preferences`, { method: 'PUT', data: { default_granularity: granularity } })
+export const getPreferences = () => request<StudyPreferences>(`${S}/preferences`)
+
+export const setPreferences = (next: { granularity?: Granularity; reminder?: boolean }) =>
+  request<StudyPreferences>(`${S}/preferences`, {
+    method: 'PUT',
+    data: {
+      ...(next.granularity ? { default_granularity: next.granularity } : {}),
+      ...(typeof next.reminder === 'boolean' ? { review_reminder_enabled: next.reminder } : {}),
+    },
+  })
 
 /** 轮询异步任务直到完成/失败；sleep 可注入以便单测 */
 export async function pollStudyTask(
@@ -169,3 +180,18 @@ export async function pollStudyTask(
   }
   throw new Error('任务处理超时，请稍后在学习集里查看')
 }
+
+export interface RoundSummary {
+  round_id: string
+  round_number: number
+  mode: RoundMode
+  status: string
+  total_score: number | null
+  max_score: number | null
+  wrong_count: number
+  question_count: number
+  completed_at: string | null
+}
+
+export const listRounds = (chapterId: string) =>
+  request<{ items: RoundSummary[] }>(`${S}/chapters/${encodeURIComponent(chapterId)}/rounds`).then((d) => d.items)

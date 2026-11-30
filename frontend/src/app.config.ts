@@ -4,11 +4,14 @@ const H5_ONLY_PAGES = process.env.TARO_ENV === 'h5' ? ['pages/landing/index'] : 
 export default defineAppConfig({
   pages: [
     'pages/index/index',
-    'pages/knowledge/index',
-    'pages/mastery/index',
+    'pages/sets/index',
     'pages/profile/index',
-    'pages/quiz/index',
-    'pages/report/index',
+    'pages/set-detail/index',
+    'pages/import/index',
+    'pages/preview/index',
+    'pages/chapter-study/index',
+    'pages/round-report/index',
+    'pages/anki-review/index',
     'pages/login/index',
     ...H5_ONLY_PAGES,
   ],
@@ -37,12 +40,8 @@ export default defineAppConfig({
         text: '今日',
       },
       {
-        pagePath: 'pages/knowledge/index',
-        text: '口袋',
-      },
-      {
-        pagePath: 'pages/mastery/index',
-        text: '曲线',
+        pagePath: 'pages/sets/index',
+        text: '学习集',
       },
       {
         pagePath: 'pages/profile/index',

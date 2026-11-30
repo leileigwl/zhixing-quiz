@@ -1,0 +1,66 @@
+/** 解析预览页的本地编辑模型（纯函数）：增删改题目与采分点、提交前校验。 */
+import type { PreviewQuestion, Rubric } from './types'
+
+export type EditableQuestion = Omit<PreviewQuestion, 'order_index'>
+
+export function toEditable(questions: PreviewQuestion[]): EditableQuestion[] {
+  return questions.map(({ order_index: _o, ...rest }) => ({
+    ...rest,
+    rubrics: rest.rubrics.map((r) => ({ ...r })),
+  }))
+}
+
+export function patchQuestion(list: EditableQuestion[], index: number, patch: Partial<EditableQuestion>) {
+  return list.map((q, i) => (i === index ? { ...q, ...patch } : q))
+}
+
+export function removeQuestion(list: EditableQuestion[], index: number) {
+  return list.filter((_, i) => i !== index)
+}
+
+export function patchRubric(list: EditableQuestion[], qi: number, ri: number, patch: Partial<Rubric>) {
+  return list.map((q, i) =>
+    i === qi ? { ...q, rubrics: q.rubrics.map((r, j) => (j === ri ? { ...r, ...patch } : r)) } : q,
+  )
+}
+
+export function addRubric(list: EditableQuestion[], qi: number) {
+  return list.map((q, i) =>
+    i === qi ? { ...q, rubrics: [...q.rubrics, { id: `r${q.rubrics.length + 1}`, text: '', score: 1 }] } : q,
+  )
+}
+
+export function removeRubric(list: EditableQuestion[], qi: number, ri: number) {
+  return list.map((q, i) => (i === qi ? { ...q, rubrics: q.rubrics.filter((_, j) => j !== ri) } : q))
+}
+
+export function parseScore(raw: string): number {
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n <= 0) return 1
+  return Math.min(10, Math.round(n * 2) / 2)
+}
+
+/** 返回第一条错误；全部合法返回空字符串。会丢弃空文本的采分点。 */
+export function validateEdits(list: EditableQuestion[]): string {
+  if (list.length === 0) return '至少保留一道题'
+  for (let i = 0; i < list.length; i += 1) {
+    const q = list[i]
+    if (!q.stem.trim()) return `第 ${i + 1} 题题干为空`
+    if (!q.standard_answer.trim()) return `第 ${i + 1} 题标准答案为空`
+    if (!q.rubrics.some((r) => r.text.trim())) return `第 ${i + 1} 题至少需要一个采分点`
+  }
+  return ''
+}
+
+export function cleanEdits(list: EditableQuestion[]): EditableQuestion[] {
+  return list.map((q) => ({
+    ...q,
+    stem: q.stem.trim(),
+    standard_answer: q.standard_answer.trim(),
+    rubrics: q.rubrics.filter((r) => r.text.trim()).map((r) => ({ ...r, text: r.text.trim() })),
+  }))
+}
+
+export function totalScore(q: { rubrics: Rubric[] }): number {
+  return q.rubrics.reduce((sum, r) => sum + (Number(r.score) || 0), 0)
+}

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import Taro from '@tarojs/taro'
 import ResponsiveNav from './index'
 import IcpFooter, { ICP_NUMBER, ICP_URL } from '../IcpFooter'
-import { FOCUS_COMPOSER_EVENT, startNewQuiz } from '../SideNav'
+import { IMPORT_PAGE_URL, startImport } from '../SideNav'
 import { setNavDueCount } from '../SideNav/navBadge'
 
 function setWidth(width: number) {
@@ -32,13 +32,13 @@ describe('ResponsiveNav（V2.9：手机 / iPad 竖屏用底部 Dock，宽屏用�
     expect(container.querySelector('.zx-sidenav')).toBeNull()
   })
 
-  it.each([1100, 1440])('%i px 渲染侧栏：品牌、4 项导航、当前项高亮', (w) => {
+  it.each([1100, 1440])('%i px 渲染侧栏：品牌、3 项导航、当前项高亮', (w) => {
     setWidth(w)
-    const { container } = render(<ResponsiveNav activeKey='mastery' />)
+    const { container } = render(<ResponsiveNav activeKey='sets' />)
     expect(container.querySelector('.zx-dock-pill')).toBeNull()
     const items = container.querySelectorAll('.zx-sn-item')
-    expect(Array.from(items).map((i) => i.textContent)).toEqual(['今日', '口袋', '曲线', '我的'])
-    expect(container.querySelector('.zx-sn-item.is-active')?.textContent).toBe('曲线')
+    expect(Array.from(items).map((i) => i.textContent)).toEqual(['今日', '学习集', '我的'])
+    expect(container.querySelector('.zx-sn-item.is-active')?.textContent).toBe('学习集')
     expect(screen.getByText('知行快刷')).toBeTruthy()
   })
 
@@ -52,8 +52,8 @@ describe('ResponsiveNav（V2.9：手机 / iPad 竖屏用底部 Dock，宽屏用�
     expect(screen.getByText('林同学')).toBeTruthy()
     expect(screen.getByText('lin@example.com')).toBeTruthy()
 
-    fireEvent.click(screen.getByText('口袋'))
-    expect(Taro.switchTab).toHaveBeenCalledWith({ url: '/pages/knowledge/index' })
+    fireEvent.click(screen.getByText('学习集'))
+    expect(Taro.switchTab).toHaveBeenCalledWith({ url: '/pages/sets/index' })
     vi.mocked(Taro.switchTab).mockClear()
     fireEvent.click(screen.getByText('今日'))
     expect(Taro.switchTab).not.toHaveBeenCalled()
@@ -61,22 +61,13 @@ describe('ResponsiveNav（V2.9：手机 / iPad 竖屏用底部 Dock，宽屏用�
     expect(container.querySelector('.zx-sn-count')).toBeNull()
   })
 
-  it('「+ 发起新测验」：不在首页时先切到首页，再发聚焦事件', () => {
-    vi.useFakeTimers()
-    const fn = vi.fn()
-    Taro.eventCenter.on(FOCUS_COMPOSER_EVENT, fn)
-    startNewQuiz('profile')
-    expect(Taro.switchTab).toHaveBeenCalledWith({ url: '/pages/index/index' })
-    expect(fn).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(150)
-    expect(fn).toHaveBeenCalledTimes(1)
-
-    vi.mocked(Taro.switchTab).mockClear()
-    startNewQuiz('index')
-    vi.advanceTimersByTime(1)
-    expect(Taro.switchTab).not.toHaveBeenCalled()
-    expect(fn).toHaveBeenCalledTimes(2)
-    Taro.eventCenter.off(FOCUS_COMPOSER_EVENT, fn)
+  it('「+ 导入资料」直达导入页', () => {
+    setWidth(1440)
+    render(<ResponsiveNav activeKey='index' />)
+    fireEvent.click(screen.getByText('+ 导入资料'))
+    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: IMPORT_PAGE_URL })
+    startImport()
+    expect(Taro.navigateTo).toHaveBeenCalledTimes(2)
   })
 })
 

@@ -1,0 +1,130 @@
+import { useCallback, useState } from 'react'
+import { Text, View } from '@tarojs/components'
+import Taro, { useDidShow } from '@tarojs/taro'
+import { waitForLogin } from '../../services/api'
+import { flagAnswer, getRoundReport } from '../../services/study/studyApi'
+import { go, pageParam, replaceTo, studyUrl } from '../../services/study/routes'
+import { countByStatus, formatScore, scorePercent } from '../../services/study/reviewModel'
+import type { RoundReport } from '../../services/study/types'
+import RubricChecklist from '../../components/workbench/RubricChecklist'
+import MarkdownView from '../../components/workbench/MarkdownView'
+import IcpFooter from '../../components/IcpFooter'
+
+/** 分轮复盘：我的作答 + 采分点打勾 + 标准答案 + 原文锚点；可手动标 / 取消重错 */
+export default function RoundReportPage() {
+  const roundId = pageParam('roundId')
+  const [report, setReport] = useState<RoundReport | null>(null)
+  const [open, setOpen] = useState<Record<string, boolean>>({})
+
+  const load = useCallback(async () => {
+    await waitForLogin()
+    try {
+      setReport(await getRoundReport(roundId))
+    } catch (err) {
+      Taro.showToast({ title: (err as Error).message || '加载失败', icon: 'none' })
+    }
+  }, [roundId])
+
+  useDidShow(() => void load())
+
+  const toggleFlag = async (uid: string, flagged: boolean) => {
+    try {
+      const res = await flagAnswer(roundId, uid, flagged)
+      setReport((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.map((it) =>
+                it.question_uid === uid ? { ...it, manual_error_flag: flagged, is_error: res.is_error } : it,
+              ),
+              wrong_count: prev.items.filter((it) => (it.question_uid === uid ? res.is_error : it.is_error)).length,
+            }
+          : prev,
+      )
+      Taro.showToast({ title: flagged ? '已加入重错复习' : '已取消重错', icon: 'none' })
+    } catch (err) {
+      Taro.showToast({ title: (err as Error).message, icon: 'none' })
+    }
+  }
+
+  if (!report) {
+    return (
+      <View className='zx-rpage wb-page'>
+        <Text className='wb-sub'>加载中…</Text>
+      </View>
+    )
+  }
+
+  const pct = scorePercent(report.total_score, report.max_score)
+
+  return (
+    <View className='zx-rpage wb-page'>
+      <View className='wb-head'>
+        <View className='wb-col'>
+          <Text className='wb-eyebrow zx-press' onClick={() => go(studyUrl.setDetail(report.set_id))}>{`${report.set_title} › ${report.chapter_title}`}</Text>
+          <Text className='wb-title'>{`第 ${report.round_number} 轮复盘`}</Text>
+        </View>
+      </View>
+
+      <View className='wb-card wb-card-hero'>
+        <View className='wb-row'>
+          <View className='wb-col'>
+            <Text className='wb-big'>{`${pct}%`}</Text>
+            <Text className='wb-sub'>{`得分 ${formatScore(report.total_score, report.max_score)} · ${report.wrong_count} 道进入重错复习`}</Text>
+          </View>
+        </View>
+      </View>
+
+      {report.items.map((it) => {
+        const counts = countByStatus(it.rubric_checks)
+        const expanded = open[it.question_uid] ?? it.is_error
+        return (
+          <View key={it.question_uid} className='wb-card'>
+            <View className='wb-row'>
+              <Text className={`wb-chip ${it.is_error ? 'is-warn' : 'is-ok'}`}>
+                {`第 ${it.order_index} 题 · ${formatScore(it.score, it.max_score)}`}
+              </Text>
+              <Text
+                className={`wb-chip zx-press ${it.manual_error_flag ? 'is-warn' : ''}`}
+                onClick={() => void toggleFlag(it.question_uid, !it.manual_error_flag)}
+              >
+                {it.manual_error_flag ? '已标重错 ✓' : it.auto_wrong ? '自动重错' : '标为重错'}
+              </Text>
+            </View>
+            <Text className='wb-item-title' style={{ margin: '12px 0' }}>{it.stem}</Text>
+            <Text className='wb-item-meta'>{`命中 ${counts.full} · 部分 ${counts.partial} · 遗漏 ${counts.missed}${it.grader === 'heuristic' ? ' · 关键词兜底批改' : ''}`}</Text>
+            <Text className='wb-field-label'>我的作答</Text>
+            <View className='wb-answer-box'>{it.user_answer || '（未作答）'}</View>
+            <Text className='wb-field-label'>采分点</Text>
+            <RubricChecklist rubrics={it.rubric_checks} />
+            <View className='wb-row zx-press' style={{ marginTop: '12px' }} onClick={() => setOpen({ ...open, [it.question_uid]: !expanded })}>
+              <Text className='wb-chip is-brand'>{expanded ? '收起标准答案' : '展开标准答案与原文'}</Text>
+            </View>
+            {expanded ? (
+              <>
+                <Text className='wb-field-label'>标准答案</Text>
+                <View className='wb-answer-box is-standard'>{it.standard_answer}</View>
+                {it.source_anchor ? (
+                  <>
+                    <Text className='wb-field-label'>讲义原文</Text>
+                    <MarkdownView source={it.source_anchor} />
+                  </>
+                ) : null}
+              </>
+            ) : null}
+          </View>
+        )
+      })}
+
+      <View className='wb-sticky-bar'>
+        <View className='wb-btn is-ghost is-block' onClick={() => go(studyUrl.setDetail(report.set_id))}>
+          <Text>回到目录</Text>
+        </View>
+        <View className='wb-btn is-block' onClick={() => replaceTo(studyUrl.chapter(report.chapter_id))}>
+          <Text>{report.wrong_count ? '再练一轮错题' : '再练一轮'}</Text>
+        </View>
+      </View>
+      <IcpFooter />
+    </View>
+  )
+}
