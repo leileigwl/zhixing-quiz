@@ -1,12 +1,32 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Text, View } from '@tarojs/components'
-import Taro, { useDidShow } from '@tarojs/taro'
+import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
 import { waitForLogin } from '../../services/api'
-import { deleteSet, extractChapter, getSet, pollStudyTask } from '../../services/study/studyApi'
+import {
+  deleteSet,
+  extractChapter,
+  extractSetChapters,
+  getSet,
+  getSetProgress,
+  pollStudyTask,
+} from '../../services/study/studyApi'
 import { go, pageParam, studyUrl } from '../../services/study/routes'
 import { EXTRACT_STATUS_LABEL } from '../../services/study/reviewModel'
-import type { ChapterBrief, ExtractStatus, LearningSetItem } from '../../services/study/types'
+import {
+  POLL_MS,
+  REUSED_NOTICE,
+  canPick,
+  isSetProgress,
+  defaultPick,
+  extractResultMessage,
+  progressDetail,
+  progressPercent,
+  shouldPoll,
+  togglePick,
+} from '../../services/study/bookProgress'
+import type { ChapterBrief, ExtractStatus, LearningSetItem, SetProgress } from '../../services/study/types'
 import IcpFooter from '../../components/IcpFooter'
+import './index.scss'
 
 const STATUS_CLS: Record<ExtractStatus, string> = {
   outlined: '',
@@ -16,24 +36,80 @@ const STATUS_CLS: Record<ExtractStatus, string> = {
   failed: 'is-warn',
 }
 
-/** 学习集详情：章节目录 + 各章状态，按需拆题 / 去预览确认 / 开始学习 */
+/**
+ * 学习集详情：章节目录 + 各章状态，按需拆题 / 去预览确认 / 开始学习。
+ * V4.1：多章节（整本书）显示「整本书进度」并轮询；「挑几章来拆」默认勾前 2 个没拆的章节，一次提交；
+ * 重复上传同一份资料时（?reused=1）顶部提示「这份资料之前传过，已直接打开」。
+ */
 export default function SetDetailPage() {
   const setId = pageParam('setId')
+  const [reusedNotice, setReusedNotice] = useState(pageParam('reused') === '1')
   const [data, setData] = useState<(LearningSetItem & { chapters: ChapterBrief[] }) | null>(null)
   const [busy, setBusy] = useState<string>('')
+  const [progress, setProgress] = useState<SetProgress | null>(null)
+  const [picking, setPicking] = useState(false)
+  const [picked, setPicked] = useState<string[]>([])
+  const [submitting, setSubmitting] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [visible, setVisible] = useState(true)
+
+  const isBook = (data?.chapters.length || 0) > 1 && !data?.is_starter
 
   const load = useCallback(async () => {
     await waitForLogin()
     try {
-      setData(await getSet(setId))
+      // 先取进度再取目录：目录至少和进度一样新，轮询结束那一刻章节状态不会停在「解析中」
+      const p = await getSetProgress(setId).catch(() => null)
+      const detail = await getSet(setId)
+      setData(detail)
+      // 旧后端没有 /progress（或返回结构不对）、单章 / 官方指南：不显示进度卡
+      setProgress(detail.chapters.length > 1 && !detail.is_starter && isSetProgress(p) ? p : null)
     } catch (err) {
       Taro.showToast({ title: (err as Error).message || '加载失败', icon: 'none' })
     }
   }, [setId])
 
-  useDidShow(() => void load())
+  useDidShow(() => {
+    setVisible(true)
+    void load()
+  })
+  useDidHide(() => setVisible(false))
+
+  // 有章节在排队 / 在拆时每 3 秒刷新一次；页面藏起来就停
+  const polling = visible && shouldPoll(progress)
+  useEffect(() => {
+    if (!polling) return undefined
+    const timer = setInterval(() => void load(), POLL_MS)
+    return () => clearInterval(timer)
+  }, [polling, load])
+
+  const startPicking = () => {
+    setNotice('')
+    setPicked(defaultPick(data?.chapters || []))
+    setPicking(true)
+  }
+
+  const submitPicked = async () => {
+    if (!picked.length || submitting) return
+    setSubmitting(true)
+    try {
+      const res = await extractSetChapters(setId, { chapter_ids: picked })
+      setNotice(extractResultMessage(res))
+      setPicking(false)
+      setPicked([])
+      await load()
+    } catch (err) {
+      setNotice((err as Error).message || '没有开始拆，请稍后再试')
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   const onChapter = async (ch: ChapterBrief) => {
+    if (picking) {
+      if (canPick(ch.extract_status)) setPicked((p) => togglePick(p, ch.chapter_id))
+      return
+    }
     if (ch.extract_status === 'ready') return go(studyUrl.chapter(ch.chapter_id))
     if (ch.extract_status === 'preview') return go(studyUrl.preview(ch.chapter_id, setId))
     if (ch.extract_status === 'extracting') {
@@ -67,6 +143,7 @@ export default function SetDetailPage() {
 
   const chapters = data?.chapters || []
   const firstReady = chapters.find((c) => c.extract_status === 'ready')
+  const pickableCount = chapters.filter((c) => canPick(c.extract_status)).length
 
   return (
     <View className='zx-rpage wb-page'>
@@ -80,7 +157,39 @@ export default function SetDetailPage() {
         </View>
       </View>
 
-      {firstReady ? (
+      {reusedNotice ? (
+        <View className='sd-notice' role='status'>
+          <Text className='sd-notice-text'>{REUSED_NOTICE}</Text>
+          <Text className='sd-notice-close zx-press' onClick={() => setReusedNotice(false)}>
+            知道了
+          </Text>
+        </View>
+      ) : null}
+
+      {isBook && progress ? (
+        <View className='wb-card sd-progress'>
+          <Text className='wb-eyebrow'>整本书进度</Text>
+          <View className='sd-progress-row'>
+            <Text className='sd-progress-big'>{`${progress.done} / ${progress.total}`}</Text>
+            <Text className='sd-progress-unit'>章拆好了</Text>
+          </View>
+          <View className='wb-progress' aria-label={`已拆好 ${progressPercent(progress)}%`}>
+            <View className='wb-progress-bar' style={{ width: `${progressPercent(progress)}%` }} />
+          </View>
+          <Text className='wb-item-meta sd-progress-detail'>{progressDetail(progress)}</Text>
+          {notice ? <Text className='sd-progress-notice'>{notice}</Text> : null}
+          {pickableCount > 0 && !picking ? (
+            <View className='wb-btn is-small sd-pick-btn' onClick={startPicking}>
+              <Text>挑几章来拆题</Text>
+            </View>
+          ) : null}
+          {picking ? (
+            <Text className='wb-item-meta sd-pick-tip'>点下面的章节来勾选。一次挑几章就好，拆好一章就能先练一章。</Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      {firstReady && !picking ? (
         <View className='wb-btn is-block' onClick={() => go(studyUrl.chapter(firstReady.chapter_id))}>
           <Text>{`从「${firstReady.title}」开始`}</Text>
         </View>
@@ -88,8 +197,23 @@ export default function SetDetailPage() {
 
       <View className='wb-card' style={{ marginTop: '12px' }}>
         {chapters.map((ch) => (
-          <View key={ch.chapter_id} className='wb-list-item zx-press' onClick={() => void onChapter(ch)}>
-            <Text className='wb-chip'>{ch.order_index}</Text>
+          <View
+            key={ch.chapter_id}
+            className={`wb-list-item zx-press ${picking && !canPick(ch.extract_status) ? 'sd-unpickable' : ''}`}
+            onClick={() => void onChapter(ch)}
+          >
+            {picking && canPick(ch.extract_status) ? (
+              <View
+                className={`sd-check ${picked.includes(ch.chapter_id) ? 'is-on' : ''}`}
+                role='checkbox'
+                aria-checked={picked.includes(ch.chapter_id)}
+                aria-label={`选择 ${ch.title}`}
+              >
+                <Text>{picked.includes(ch.chapter_id) ? '✓' : ''}</Text>
+              </View>
+            ) : (
+              <Text className='wb-chip'>{ch.order_index}</Text>
+            )}
             <View className='wb-col'>
               <Text className='wb-item-title'>{ch.title}</Text>
               <Text className='wb-item-meta'>
@@ -109,7 +233,21 @@ export default function SetDetailPage() {
         ))}
       </View>
 
-      {data ? (
+      {picking ? (
+        <View className='wb-sticky-bar sd-pick-bar'>
+          <View className='wb-btn is-ghost sd-pick-cancel' onClick={() => setPicking(false)}>
+            <Text>取消</Text>
+          </View>
+          <View
+            className={`wb-btn sd-pick-go ${!picked.length || submitting ? 'is-disabled' : ''}`}
+            onClick={() => void submitPicked()}
+          >
+            <Text>{submitting ? '正在开始…' : picked.length ? `拆选中的 ${picked.length} 章` : '先勾选章节'}</Text>
+          </View>
+        </View>
+      ) : null}
+
+      {data && !picking ? (
         <View className='wb-btn is-danger is-small' onClick={() => void onDelete()}>
           <Text>删除学习集</Text>
         </View>
