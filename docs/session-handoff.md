@@ -1,8 +1,18 @@
 # Session handoff：交接清单
 
-> 最后更新：2026-12-01 CST（**V4.2 PR A：体验账号边界 + H5 导航修复**，分支 `feat/v42-demo-nav`）；上一条：V4.1 polish（PR #19）、V4.1 前端层：上传引导 + 一键体验 + 门头页一屏简介 + 整本书进度（PR #17）、V4.1 批改 Prompt 注入护栏（PR #16）、多模型评估（PR #15）、后端层（PR #14）
+> 最后更新：2026-12-01 CST（**V4.2 PR B：动效层 + 骨架屏 + 按压反馈**，分支 `feat/v42-motion`）；上一条：V4.2 PR A 体验账号边界 + H5 导航（PR #20）、V4.1 polish（PR #19）、V4.1 前端层：上传引导 + 一键体验 + 门头页一屏简介 + 整本书进度（PR #17）、V4.1 批改 Prompt 注入护栏（PR #16）、多模型评估（PR #15）、后端层（PR #14）
 
 > 线上现状（main 合入记录）：V3.0 已于 2026-11-26 上线 main `6fa6ccb`（study.leileigwl.cn）；回滚 `cp -a /var/www/zhixing-quiz/h5.bak-20261126-1052/. /var/www/zhixing-quiz/h5/`。V4.0 另起独立部署，不动 study 线上服务。
+
+## V4.2 PR B：动效层 + 骨架屏 + 按压反馈（2026-12-01，分支 `feat/v42-motion`）
+
+- [x] **动效基建**：`motion@12`（`motion/react-m` + `LazyMotion(domAnimation, 异步加载)` + `MotionConfig reducedMotion="user"`）；`components/motion`（H5 实现 + weapp / 测试用 no-op 替身）；`app.tsx` 挂 `MotionRoot`。自动化浏览器 / 系统「减少动态效果」下 `html.zx-no-motion` 一律不动。
+- [x] **动效点**：页面进场 WAAPI 淡入上移（只动 opacity / transform，约 200ms；进场中系统返回不空白）、列表 stagger、复盘分数 count-up（读屏直接拿终值）、进度条 scaleX、Dock 选中底弹簧滑动、弹窗 / Toast 弹簧进场。
+- [x] **体感**：`Skeleton` 骨架屏替代「加载中…」（布局不跳）；`.zx-press` 按压缩放 0.97 + focus-visible 描边；`useSubmitLock` 交卷连点只提交一次（按钮转圈禁用）；标重错 / 偏好乐观更新，失败回滚并提示（`services/study/optimistic.ts`）。
+- 体积：H5 首屏 JS 约 +27KB gz（motion 按需异步，小程序端不打包）。
+- 截图帧序列：`docs/screenshots/v42/motion/`（27 张，手机 390 + 桌面 1280；`V42_SHOTS=1 pnpm e2e e2e/v42-motion.spec.ts` 重拍）。
+- 闸门（本地）：后端 ruff ✓、pytest（MariaDB 11.8 + Redis）**511 passed, 2 skipped**；前端 lint / typecheck ✓、`test:coverage` 39 files / **288 passed**（lines 95.54）、`build:h5` / `build:weapp` ✓、`pnpm e2e` **105 passed**（新增 `e2e/v42-motion.spec.ts` 18）。
+- **未实机验证**：iOS Safari / 微信内置浏览器上的动效帧率与 `reducedMotion` 跟随；小程序端无动效（no-op）仅构建验证。
 
 ## V4.2 PR A：体验账号边界 + H5 导航 / 底部遮挡修复（2026-12-01，分支 `feat/v42-demo-nav`）
 
