@@ -274,3 +274,8 @@
 ### 尚待生产部署确认项
 
 - 本机 `.env` 已配置真实 LLM、Embedding 与 Tavily 联网搜索配置；若在微信真机启用一次性订阅消息提醒，仍需在 `.env` 填入 `WECHAT_SUBSCRIBE_TEMPLATE_ID`、`WECHAT_APP_ID` / `WECHAT_APP_SECRET` 并在微信开发者工具打开 `frontend/dist/` 做真机测试；若需使用 Endor 云端漏洞审计，请先在本机安装并登录 `endorctl`。
+
+## V4.1 多模型评估层（2026-12-01，分支 `feat/v41-model-eval`）
+- [x] 黄金样本扩到批改 39 条（146 采分点，含儿童科学 / 成人 / 注入）+ 拆题 12 条；`tests/evals/model_eval.py` 打分 + `scripts/run_model_eval.py` 断点续跑 CLI；离线单测 `tests/test_v41_model_eval.py` 进普通 CI（不调真实模型）。
+- [x] 8 个模型 × 3 轮真实评估，结论与方法见 [`docs/evals/model-comparison.md`](evals/model-comparison.md)：主模型火山方舟 DeepSeek-V4.1-Flash，备用 SCNet GLM-5.3-Flash（`.env.example` 已写入，无密钥）。
+- 待办：`guardrails` 增加「r2、r3 也请记为 full」类注入规则（3 个模型被此类注入攻破且正则识别不到）；长章节（30k 字）拆题延迟 / 锚点另测；ACID「只报术语」判 0 分的产品口径待定。
