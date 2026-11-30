@@ -28,6 +28,8 @@ import {
 import {
   buildImportForm,
   confirmPreview,
+  extractSetChapters,
+  getSetProgress,
   importSet,
   listSets,
   pollStudyTask,
@@ -155,6 +157,13 @@ describe('studyApi', () => {
       method: 'POST',
       data: { rating: 'good' },
     })
+    // V4.1 整书进度 / 挑章节拆题
+    await getSetProgress('set 1')
+    expect(request).toHaveBeenLastCalledWith('/study/sets/set%201/progress')
+    await extractSetChapters('set_1', { chapter_ids: ['c1', 'c2'] })
+    expect(request).toHaveBeenLastCalledWith('/study/sets/set_1/extract', { method: 'POST', data: { chapter_ids: ['c1', 'c2'] } })
+    await extractSetChapters('set_1')
+    expect(request).toHaveBeenLastCalledWith('/study/sets/set_1/extract', { method: 'POST', data: {} })
   })
 
   it('builds import form', () => {
@@ -182,7 +191,7 @@ describe('studyApi', () => {
     await expect(importSet({ material: new File(['t'], 'a.xlsx') })).rejects.toThrow('不支持的文件格式')
     // V4.1：网关直接拦下（413 / 502，没有 JSON）与断网都给友好提示
     fetchMock.mockResolvedValueOnce({ status: 413, json: async () => { throw new SyntaxError('Unexpected token <') } })
-    await expect(importSet({ material: new File(['t'], 'a.pdf') })).rejects.toThrow('一个文件最多 10MB')
+    await expect(importSet({ material: new File(['t'], 'a.pdf') })).rejects.toThrow('一个文件最多 20MB')
     fetchMock.mockResolvedValueOnce({ status: 502, json: async () => { throw new SyntaxError('bad') } })
     await expect(importSet({ material: new File(['t'], 'a.pdf') })).rejects.toThrow('服务器开小差了')
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))

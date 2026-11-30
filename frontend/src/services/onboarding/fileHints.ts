@@ -1,6 +1,6 @@
 /**
  * V4.1 导入页的「支持什么文件 / 多大」提示与友好报错（小学生也能看懂）。
- * 规则与 knowledgeUpload.checkKnowledgeFile、后端 study_service._ingest_file 一致：PDF / DOCX / MD / TXT，单个 ≤10MB，不能为空。
+ * 规则与 knowledgeUpload.checkKnowledgeFile、后端 study_service._ingest_file 一致：PDF / DOCX / MD / TXT，单个 ≤20MB，不能为空。
  */
 import { KB_MAX_FILE_SIZE, KB_SUPPORTED_EXTENSIONS } from '../knowledgeUpload'
 
@@ -11,7 +11,7 @@ export const FILE_KINDS = [
   { ext: '文本', note: '.txt' },
 ] as const
 
-export const MAX_SIZE_LABEL = '10MB'
+export const MAX_SIZE_LABEL = '20MB'
 
 export const FILE_HINT_LINES = [
   `一个文件最多 ${MAX_SIZE_LABEL}`,

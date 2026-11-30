@@ -31,15 +31,18 @@ describe('checkFileFriendly：小学生能看懂的报错', () => {
   it('空文件与太大的文件', () => {
     expect(checkFileFriendly('a.txt', 0)).toMatchObject({ ok: false, kind: 'empty', title: '这个文件是空的' })
     const big = checkFileFriendly('a.pdf', KB_MAX_FILE_SIZE + 1024 * 1024)
-    expect(big).toMatchObject({ ok: false, kind: 'tooLarge', title: '文件太大了（11.0MB）' })
+    expect(big).toMatchObject({ ok: false, kind: 'tooLarge', title: '文件太大了（21.0MB）' })
     expect(checkFileFriendly('a.pdf', KB_MAX_FILE_SIZE)).toMatchObject({ ok: true })
+    // V4.1 上限从 10MB 提到 20MB：15MB 的书可以放进来
+    expect(checkFileFriendly('书.pdf', 15 * 1024 * 1024)).toMatchObject({ ok: true })
+    expect(KB_MAX_FILE_SIZE).toBe(20 * 1024 * 1024)
   })
 
   it('formatSize / friendlyHttpError', () => {
     expect(formatSize(100)).toBe('1KB')
     expect(formatSize(2048)).toBe('2KB')
     expect(formatSize(3 * 1024 * 1024)).toBe('3.0MB')
-    expect(friendlyHttpError(413)).toContain('10MB')
+    expect(friendlyHttpError(413)).toContain('20MB')
     expect(friendlyHttpError(429)).toContain('等一分钟')
     expect(friendlyHttpError(502)).toContain('服务器')
     expect(friendlyHttpError(400)).toContain('没有成功')

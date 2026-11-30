@@ -1,8 +1,10 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { Text, Textarea, View, Input } from '@tarojs/components'
+import Taro from '@tarojs/taro'
 import { importSet, pollStudyTask } from '../../services/study/studyApi'
 import { replaceTo, studyUrl } from '../../services/study/routes'
 import { GRANULARITY_LABEL } from '../../services/study/reviewModel'
+import { REUSED_NOTICE } from '../../services/study/bookProgress'
 import { KB_ACCEPT } from '../../services/knowledgeUpload'
 import { FILE_HINT_LINES, FILE_KINDS, checkFileFriendly, formatSize } from '../../services/onboarding/fileHints'
 import { IMPORT_GUIDE_STEPS, guideReducer, hasSeenGuide, markGuideSeen } from '../../services/onboarding/importGuide'
@@ -100,6 +102,13 @@ export default function ImportPage() {
     setProgress(firstMessage)
     try {
       const result = await importSet(params)
+      if (result.reused) {
+        // V4.1：同一份资料之前传过 → 后端直接复用已有学习集（不重复拆题、不耗 AI），去详情页看整本书进度
+        setProgress('')
+        Taro.showToast({ title: REUSED_NOTICE, icon: 'none', duration: 2500 })
+        replaceTo(studyUrl.setDetail(result.set_id, true))
+        return
+      }
       const firstTask = result.task_ids[0]
       if (firstTask) {
         setProgress('AI 正在解析第一章…')
@@ -160,7 +169,7 @@ export default function ImportPage() {
         <View className='wb-col'>
           <Text className='wb-eyebrow'>导入资料</Text>
           <Text className='wb-title'>把要讲出来的东西交给我</Text>
-          <Text className='wb-sub'>支持 PDF / Word / Markdown / TXT，单个文件 10MB 以内。</Text>
+          <Text className='wb-sub'>支持 PDF / Word / Markdown / TXT，单个文件 20MB 以内。</Text>
         </View>
         {isH5 ? (
           <Text className='wb-chip im-guide-btn zx-press' onClick={() => dispatchGuide({ type: 'start' })}>

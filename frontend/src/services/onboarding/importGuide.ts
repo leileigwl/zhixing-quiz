@@ -16,7 +16,7 @@ export interface GuideStep {
 export const IMPORT_GUIDE_STEPS: GuideStep[] = [
   { target: 'guide-flow', title: '先看这张图', body: '资料放进来以后，会走这 5 步：拆成题 → 你回答 → AI 打分 → 到点复习。' },
   { target: 'guide-material', title: '第一步：选文件', body: '点这里，选一份你要背的资料，比如课文、笔记或讲义。' },
-  { target: 'guide-hints', title: '能放什么文件？', body: 'PDF、Word、Markdown、TXT 都可以，一个文件最多 10MB。' },
+  { target: 'guide-hints', title: '能放什么文件？', body: 'PDF、Word、Markdown、TXT 都可以，一个文件最多 20MB。' },
   { target: 'guide-sample', title: '手边没有资料？', body: '点「用示例资料试一试」，用《水的三态变化》把整个流程走一遍。' },
   { target: 'guide-start', title: '最后：开始解析', body: '选好文件后点这里，机器就会把资料拆成一道道题，给你先看一眼。' },
 ]

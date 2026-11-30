@@ -2,12 +2,13 @@
 
 export const KB_SUPPORTED_EXTENSIONS = ['pdf', 'docx', 'md', 'txt'] as const
 export const KB_ACCEPT = '.pdf,.docx,.md,.txt'
-export const KB_MAX_FILE_SIZE = 10 * 1024 * 1024
+/** V4.1 起后端上限 20MB（KB_MAX_FILE_SIZE_MB，nginx 22m） */
+export const KB_MAX_FILE_SIZE = 20 * 1024 * 1024
 
 export const KB_MSG = {
   badType: '仅支持 PDF / Word / Markdown / TXT 文件',
   empty: '文件内容不能为空',
-  tooLarge: '文件大小不能超过 10MB',
+  tooLarge: '文件大小不能超过 20MB',
 } as const
 
 export type KbFileCheck = { ok: true; ext: string } | { ok: false; message: string }

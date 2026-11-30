@@ -18,6 +18,8 @@ import type {
   StudyChapter,
   StudyTask,
   ChapterBrief,
+  SetProgress,
+  BulkExtractResult,
 } from './types'
 
 declare const API_BASE_URL: string
@@ -82,6 +84,14 @@ export async function importSet(params: ImportParams, _retried = false): Promise
   if (body.code !== 0) throw new Error(body.message || '导入失败')
   return body.data
 }
+
+/** V4.1 整书拆题进度（可轮询） */
+export const getSetProgress = (setId: string) =>
+  request<SetProgress>(`${S}/sets/${encodeURIComponent(setId)}/progress`)
+
+/** V4.1 挑章节拆题：chapter_ids 指定章节；都不传时后端默认前 2 章 */
+export const extractSetChapters = (setId: string, body: { chapter_ids?: string[]; first_n?: number } = {}) =>
+  request<BulkExtractResult>(`${S}/sets/${encodeURIComponent(setId)}/extract`, { method: 'POST', data: body })
 
 export const getChapter = (chapterId: string) =>
   request<StudyChapter>(`${S}/chapters/${encodeURIComponent(chapterId)}`)

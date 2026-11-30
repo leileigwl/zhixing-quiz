@@ -43,6 +43,41 @@ export interface ImportResult {
   source_mode: SourceMode
   chapters: ChapterBrief[]
   task_ids: string[]
+  /** V4.1：同一份资料之前传过，直接复用了已有学习集（旧后端不返回 → 视为 false） */
+  reused?: boolean
+}
+
+/** V4.1 整书拆题进度（GET /study/sets/{id}/progress） */
+export type ChapterProgressState = 'done' | 'failed' | 'running' | 'queued' | 'not_started'
+
+export interface ChapterProgress {
+  chapter_id: string
+  order_index: number
+  title: string
+  extract_status: ExtractStatus
+  state: ChapterProgressState
+  error?: string | null
+  job_id?: string | null
+  job_status?: string | null
+  attempts?: number
+  max_attempts?: number
+}
+
+export interface SetProgress {
+  set_id: string
+  total: number
+  done: number
+  failed: number
+  running: number
+  queued: number
+  not_started: number
+  chapters: ChapterProgress[]
+}
+
+/** V4.1 POST /study/sets/{id}/extract 的结果 */
+export interface BulkExtractResult {
+  queued: Array<{ chapter_id: string; job_id: string; task_id: string }>
+  skipped: Array<{ chapter_id: string; reason: string }>
 }
 
 export interface PreviewQuestion {

@@ -45,7 +45,7 @@ describe('导入页（V4.1 上传引导）', () => {
       '到点复习',
     ])
     expect(container.querySelectorAll('.uf-arrow')).toHaveLength(4)
-    expect(container.querySelector('#guide-hints')?.textContent).toContain('10MB')
+    expect(container.querySelector('#guide-hints')?.textContent).toContain('20MB')
     expect(Array.from(container.querySelectorAll('.im-kind')).map((k) => k.firstChild?.textContent)).toEqual([
       'PDF',
       'Word',
@@ -114,9 +114,9 @@ describe('导入页（V4.1 上传引导）', () => {
     expect(screen.getByRole('alert').textContent).toContain('另存为 PDF')
 
     const big = new File(['x'], '大书.pdf')
-    Object.defineProperty(big, 'size', { value: 12 * 1024 * 1024 })
+    Object.defineProperty(big, 'size', { value: 22 * 1024 * 1024 })
     pickFile(container, 0, big)
-    expect(screen.getByRole('alert').textContent).toContain('文件太大了（12.0MB）')
+    expect(screen.getByRole('alert').textContent).toContain('文件太大了（22.0MB）')
 
     pickFile(container, 1, new File([], '空.txt'))
     expect(screen.getByRole('alert').textContent).toContain('这个文件是空的')
@@ -155,14 +155,29 @@ describe('导入页（V4.1 上传引导）', () => {
     expect(pollStudyTask).toHaveBeenCalledWith('task_w', expect.any(Object))
   })
 
+  it('同一份资料之前传过（reused）：提示「已直接打开」并去学习集详情', async () => {
+    Taro.setStorageSync(IMPORT_GUIDE_KEY, 1)
+    importSet.mockResolvedValue({
+      set_id: 'set_old', title: '课文', source_mode: 'book_mixed', reused: true,
+      chapters: [{ chapter_id: 'c1', order_index: 1, title: '第一章', char_count: 10, extract_status: 'ready' }],
+      task_ids: [],
+    })
+    const { container } = await renderPage()
+    pickFile(container, 0, new File(['正文'], '课文.md'))
+    fireEvent.click(screen.getByText('开始解析'))
+    await waitFor(() => expect(Taro.redirectTo).toHaveBeenCalledWith({ url: '/pages/set-detail/index?setId=set_old&reused=1' }))
+    expect(Taro.showToast).toHaveBeenCalledWith({ title: '这份资料之前传过，已直接打开', icon: 'none', duration: 2500 })
+    expect(pollStudyTask).not.toHaveBeenCalled()
+  })
+
   it('导入失败时显示后端给的原因', async () => {
     Taro.setStorageSync(IMPORT_GUIDE_KEY, 1)
-    importSet.mockRejectedValue(new Error('文件太大了：一个文件最多 10MB，可以分成几份再放进来。'))
+    importSet.mockRejectedValue(new Error('文件太大了：一个文件最多 20MB，可以分成几份再放进来。'))
     const { container } = await renderPage()
     pickFile(container, 0, new File(['正文'], '课文.md'))
     fireEvent.click(screen.getByText('开始解析'))
     expect((await screen.findByRole('alert')).textContent).toContain('没有导入成功')
-    expect(screen.getByRole('alert').textContent).toContain('最多 10MB')
+    expect(screen.getByRole('alert').textContent).toContain('最多 20MB')
     expect(screen.getByText('开始解析')).toBeTruthy()
   })
 })
