@@ -54,12 +54,12 @@ WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 COPY . .
 
-RUN mkdir -p /app/data/chroma /app/data/uploads /app/data/static/quiz-images
+RUN mkdir -p /app/data/uploads /app/data/static/quiz-images
 
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('APP_PORT', '8000') + '/api/v1/health', timeout=3)" || exit 1
 
-# V2 架构：Chroma 独立 HTTP 服务 + Redis 分布式限流与 ARQ 队列，支持多 Worker 水平扩展
+# V4：Redis 分布式限流 + ARQ 队列（章节拆题 / 整章批改 / 复习提醒），支持多 Worker
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${APP_PORT:-8000} --workers ${UVICORN_WORKERS:-2}"]

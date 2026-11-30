@@ -73,19 +73,19 @@ function HeroMock() {
       <span className='ld-mock-tag'>界面示意</span>
       <div className='ld-mock-quiz'>
         <div className='ld-mock-quiz-head'>
-          <span className='ld-chip is-brand'>计算机网络</span>
-          <span className='ld-mock-progress'>2 / 5</span>
+          <span className='ld-chip is-brand'>采分点批改</span>
+          <span className='ld-mock-progress'>2.5 / 4 分</span>
         </div>
-        <p className='ld-mock-stem'>TCP 四次挥手中，主动关闭方等待 2MSL 的主要目的是？</p>
+        <p className='ld-mock-stem'>为什么 TCP 主动关闭方要等待 2MSL？请用自己的话讲清楚。</p>
         <ul className='ld-mock-opts'>
           <li className='is-ok'>
-            <b>A</b>确保最后的 ACK 送达，并让旧报文失效
+            <b>✓</b>确保最后一个 ACK 能送达对方
+          </li>
+          <li className='is-ok'>
+            <b>½</b>让网络里的旧报文过期失效
           </li>
           <li>
-            <b>B</b>立即释放端口以便快速复用
-          </li>
-          <li>
-            <b>C</b>等待应用层读完缓冲区
+            <b>✗</b>漏了：避免旧连接的报文混进新连接
           </li>
         </ul>
       </div>
@@ -101,10 +101,10 @@ function HeroMock() {
           </span>
         </div>
         <div className='ld-mock-ring'>
-          <div className='ld-ring' style={{ ['--p' as string]: '72' }}>
-            <span>72%</span>
+          <div className='ld-ring' style={{ ['--p' as string]: '63' }}>
+            <span>63%</span>
           </div>
-          <span className='ld-mock-label'>掌握度</span>
+          <span className='ld-mock-label'>本章得分</span>
         </div>
       </div>
     </div>
@@ -142,15 +142,15 @@ export default function LandingPage() {
           <div className='ld-wrap ld-hero-inner'>
             <div className='ld-hero-copy'>
               <span className='ld-eyebrow'>
-                <i />AI 出题 × 遗忘曲线复习
+                <i />闭卷输出 × 采分点批改 × 间隔复习
               </span>
               <h1 className='ld-h1'>
-                把读过的资料，
+                把要背的内容，
                 <br />
-                练成<em>记得住</em>的知识
+                练成<em>讲得出</em>的答案
               </h1>
               <p className='ld-lead'>
-                输入一个主题或上传你的笔记，AI 立刻出一组题；答错的题按遗忘曲线自动安排复习，每个知识域的掌握度一眼看清。
+                上传讲义、背诵稿或整本书，先读再闭卷用自己的话答；AI 按采分点逐条打勾，漏了哪点一眼看清，重错题按遗忘曲线回来找你。
               </p>
               <div className='ld-cta-row'>
                 <button type='button' className='ld-btn ld-btn-primary ld-btn-lg' onClick={goStart}>
@@ -180,7 +180,7 @@ export default function LandingPage() {
         <section className='ld-section' id='ld-features'>
           <div className='ld-wrap'>
             <span className='ld-kicker'>核心功能</span>
-            <h2 className='ld-h2'>出题、复习、追踪，一条线做完</h2>
+            <h2 className='ld-h2'>导入、讲出来、对照、复习，一条线做完</h2>
             <p className='ld-section-lead'>不用再自己整理错题本，也不用记哪天该复习什么。</p>
             <div className='ld-feature-grid'>
               {LANDING_FEATURES.map((f) => (
@@ -281,7 +281,7 @@ export default function LandingPage() {
               <BrandMark />
               <span>知行快刷</span>
             </span>
-            <p>AI 出题 × 遗忘曲线复习</p>
+            <p>闭卷输出 × 采分点批改 × 间隔复习</p>
           </div>
           <div className='ld-footer-links'>
             <button type='button' className='ld-link' onClick={goStart}>登录</button>

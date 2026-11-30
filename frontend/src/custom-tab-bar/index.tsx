@@ -6,18 +6,15 @@ import './index.scss'
 
 const TABS: Array<{ key: DockTabKey; url: string }> = [
   { key: 'index', url: '/pages/index/index' },
-  { key: 'knowledge', url: '/pages/knowledge/index' },
-  { key: 'mastery', url: '/pages/mastery/index' },
+  { key: 'sets', url: '/pages/sets/index' },
   { key: 'profile', url: '/pages/profile/index' },
 ]
 
 const ROUTE_TO_KEY: Record<string, DockTabKey> = {
   'pages/index/index': 'index',
   '/pages/index/index': 'index',
-  'pages/knowledge/index': 'knowledge',
-  '/pages/knowledge/index': 'knowledge',
-  'pages/mastery/index': 'mastery',
-  '/pages/mastery/index': 'mastery',
+  'pages/sets/index': 'sets',
+  '/pages/sets/index': 'sets',
   'pages/profile/index': 'profile',
   '/pages/profile/index': 'profile',
 }
@@ -33,20 +30,11 @@ function WeappDockGlyph({ kind }: { kind: DockTabKey }) {
       </View>
     )
   }
-  if (kind === 'knowledge') {
+  if (kind === 'sets') {
     return (
       <View className='wx-dock-glyph wx-glyph-pocket'>
         <View className='wx-gp-flap' />
         <View className='wx-gp-box' />
-      </View>
-    )
-  }
-  if (kind === 'mastery') {
-    return (
-      <View className='wx-dock-glyph wx-glyph-bars'>
-        <View className='wx-gb-bar b1' />
-        <View className='wx-gb-bar b2' />
-        <View className='wx-gb-bar b3' />
       </View>
     )
   }

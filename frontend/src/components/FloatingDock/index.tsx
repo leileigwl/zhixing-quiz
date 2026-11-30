@@ -2,7 +2,8 @@ import { View, Text } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import './index.scss'
 
-export type DockTabKey = 'index' | 'knowledge' | 'mastery' | 'profile'
+/** V4.0 收敛为 3 Tab：今日 / 学习集 / 我的 */
+export type DockTabKey = 'index' | 'sets' | 'profile'
 
 interface FloatingDockProps {
   activeKey: DockTabKey
@@ -11,8 +12,7 @@ interface FloatingDockProps {
 
 export const DOCK_TABS: Array<{ key: DockTabKey; label: string; url: string }> = [
   { key: 'index', label: '今日', url: '/pages/index/index' },
-  { key: 'knowledge', label: '口袋', url: '/pages/knowledge/index' },
-  { key: 'mastery', label: '曲线', url: '/pages/mastery/index' },
+  { key: 'sets', label: '学习集', url: '/pages/sets/index' },
   { key: 'profile', label: '我的', url: '/pages/profile/index' },
 ]
 
@@ -29,20 +29,11 @@ export function DockGlyph({ kind, active }: { kind: DockTabKey; active: boolean 
       </View>
     )
   }
-  if (kind === 'knowledge') {
+  if (kind === 'sets') {
     return (
       <View className={`dock-glyph glyph-pocket ${toneClass}`}>
         <View className='gp-flap' />
         <View className='gp-box' />
-      </View>
-    )
-  }
-  if (kind === 'mastery') {
-    return (
-      <View className={`dock-glyph glyph-bars ${toneClass}`}>
-        <View className='gb-bar b1' />
-        <View className='gb-bar b2' />
-        <View className='gb-bar b3' />
       </View>
     )
   }

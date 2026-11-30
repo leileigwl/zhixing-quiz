@@ -8,9 +8,7 @@ from httpx import ASGITransport, AsyncClient
 from app.core.auth import create_token, get_current_user
 from app.core.config import Settings, resolve_embedding_config, resolve_llm_config
 from app.core.exceptions import AuthenticationError
-from app.llm.json_utils import extract_json_object
 from app.main import app
-from app.models.quiz import Question, QuestionOption, QuizOutput
 from app.services import cos_service
 
 
@@ -51,27 +49,6 @@ class TestProductionSecurityGuard:
             "https://api.siliconflow.cn/v1",
             "BAAI/bge-m3",
         )
-
-
-class TestExtractJsonObject:
-    def test_parses_plain_and_fenced_json(self):
-        assert extract_json_object('{"a": 1}') == {"a": 1}
-        assert extract_json_object('```json\n{"a": 2}\n```') == {"a": 2}
-
-    def test_strips_reasoning_think_tags_and_prose(self):
-        raw = '<think>let me analyze\n{"bad": true}</think>\nHere is result:\n{"questions": [1, 2]}\nDone.'
-        assert extract_json_object(raw) == {"questions": [1, 2]}
-
-
-class TestJsonObjectModeDetection:
-    def test_skips_json_mode_for_reasoning_models(self):
-        from app.llm.langchain_factory import _supports_json_object_mode
-
-        assert _supports_json_object_mode("deepseek-chat", True) is True
-        assert _supports_json_object_mode("deepseek-reasoner", True) is False
-        assert _supports_json_object_mode("deepseek-ai/DeepSeek-R1", True) is False
-        assert _supports_json_object_mode("Qwen/QwQ-32B", True) is False
-        assert _supports_json_object_mode("gpt-4o", False) is False
 
 
 @pytest.mark.asyncio
@@ -121,83 +98,6 @@ class TestDevLoginGate:
 
 @pytest.mark.asyncio
 class TestAuthorizationAndRateLimit:
-    async def test_task_status_rejects_other_user(self):
-        token_user_2 = create_token(user_id=2, openid="user_2")
-        with patch(
-            "app.services.quiz_service.task_repository.get_task",
-            new_callable=AsyncMock,
-            return_value={
-                "task_id": "task_secret",
-                "user_id": 1,
-                "status": "completed",
-                "result_json": None,
-                "error_message": None,
-            },
-        ):
-            transport = ASGITransport(app=app)
-            async with AsyncClient(transport=transport, base_url="http://test") as client:
-                resp = await client.get(
-                    "/api/v1/quiz/task/task_secret",
-                    headers={"Authorization": f"Bearer {token_user_2}"},
-                )
-        assert resp.status_code == 403
-        assert resp.json()["code"] == 4003
-
-    async def test_rate_limit_blocks_excess_requests_per_user(self):
-        token_1 = create_token(user_id=11, openid="u11")
-        token_2 = create_token(user_id=12, openid="u12")
-        mock_output = QuizOutput(
-            title="Test",
-            summary="Summary",
-            questions=[
-                Question(
-                    id="q1",
-                    type="single",
-                    stem="1+1=?",
-                    options=[
-                        QuestionOption(key="A", text="2"),
-                        QuestionOption(key="B", text="3"),
-                    ],
-                    answer=["A"],
-                    explanation="1+1=2",
-                    knowledge_point="基础",
-                    difficulty="easy",
-                )
-            ],
-        )
-        limited_settings = Settings(quiz_rate_limit_per_minute=2)
-
-        with patch("app.api.v1.routes.quiz.get_settings", return_value=limited_settings), patch(
-            "app.services.quiz_service.generate_quiz",
-            new_callable=AsyncMock,
-            return_value=mock_output,
-        ):
-            transport = ASGITransport(app=app)
-            async with AsyncClient(transport=transport, base_url="http://test") as client:
-                for _ in range(2):
-                    ok_resp = await client.post(
-                        "/api/v1/quiz/generate",
-                        json={"user_input": "数学", "question_count": 3, "difficulty": "easy"},
-                        headers={"Authorization": f"Bearer {token_1}"},
-                    )
-                    assert ok_resp.status_code == 200
-
-                blocked_resp = await client.post(
-                    "/api/v1/quiz/generate",
-                    json={"user_input": "数学", "question_count": 3, "difficulty": "easy"},
-                    headers={"Authorization": f"Bearer {token_1}"},
-                )
-                assert blocked_resp.status_code == 429
-                assert blocked_resp.json()["code"] == 4290
-
-                # 不同用户互不干扰
-                other_resp = await client.post(
-                    "/api/v1/quiz/generate",
-                    json={"user_input": "数学", "question_count": 3, "difficulty": "easy"},
-                    headers={"Authorization": f"Bearer {token_2}"},
-                )
-                assert other_resp.status_code == 200
-
     async def test_get_current_user_rejects_deleted_user_when_db_online(self):
         token = create_token(user_id=888, openid="deleted_user")
         request = MagicMock()

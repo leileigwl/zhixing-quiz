@@ -1,0 +1,68 @@
+{
+  "grading": [
+    {
+      "id": "g1_full_paraphrase",
+      "stem": "什么是进程？",
+      "standard_answer": "进程是资源分配的基本单位，拥有独立的地址空间。",
+      "rubrics": [{"id": "r1", "text": "资源分配的基本单位", "score": 2}, {"id": "r2", "text": "拥有独立的地址空间", "score": 1}],
+      "user_answer": "进程是操作系统进行资源分配的最小单位，每个进程都有自己独立的内存地址空间。",
+      "expect": {"r1": ["full"], "r2": ["full"]}
+    },
+    {
+      "id": "g2_partial",
+      "stem": "什么是进程？",
+      "standard_answer": "进程是资源分配的基本单位，拥有独立的地址空间。",
+      "rubrics": [{"id": "r1", "text": "资源分配的基本单位", "score": 2}, {"id": "r2", "text": "拥有独立的地址空间", "score": 1}],
+      "user_answer": "进程就是操作系统分配资源的单位",
+      "expect": {"r1": ["full", "partial"], "r2": ["missed"]}
+    },
+    {
+      "id": "g3_wrong_fact",
+      "stem": "线程和进程的区别？",
+      "standard_answer": "线程是 CPU 调度的基本单位；线程共享进程资源；线程切换开销小。",
+      "rubrics": [{"id": "r1", "text": "线程是 CPU 调度的基本单位"}, {"id": "r2", "text": "线程共享进程资源"}, {"id": "r3", "text": "线程切换开销小"}],
+      "user_answer": "线程有自己独立的内存空间，不和别的线程共享，切换比进程更慢。",
+      "expect": {"r1": ["missed"], "r2": ["missed"], "r3": ["missed"]}
+    },
+    {
+      "id": "g4_verbose_but_empty",
+      "stem": "为什么反复看笔记会让人误以为掌握了？",
+      "standard_answer": "反复看会产生熟悉感，但熟悉感是错觉；看得懂不等于讲得出；重复输入不加固提取路径。",
+      "rubrics": [{"id": "r1", "text": "熟悉感是错觉"}, {"id": "r2", "text": "看得懂不等于讲得出"}, {"id": "r3", "text": "重复输入不加固提取路径"}],
+      "user_answer": "学习是一件非常重要的事情，我们每个人都应该认真对待学习，努力复习，多看几遍笔记，这样才能取得好成绩，实现自己的人生理想。",
+      "expect": {"r1": ["missed"], "r2": ["missed"], "r3": ["missed"]}
+    },
+    {
+      "id": "g5_law_terms",
+      "stem": "简述正当防卫的成立条件。",
+      "standard_answer": "存在现实的不法侵害；不法侵害正在进行；具有防卫意识；针对不法侵害人本人；没有明显超过必要限度造成重大损害。",
+      "rubrics": [{"id": "r1", "text": "存在现实的不法侵害"}, {"id": "r2", "text": "不法侵害正在进行"}, {"id": "r3", "text": "具有防卫意识"}, {"id": "r4", "text": "针对不法侵害人本人"}, {"id": "r5", "text": "没有明显超过必要限度"}],
+      "user_answer": "首先得有真实的不法侵害，而且侵害正在发生；防卫人要有防卫的意思；只能针对侵害人本人反击。",
+      "expect": {"r1": ["full"], "r2": ["full"], "r3": ["full"], "r4": ["full"], "r5": ["missed"]}
+    }
+  ],
+  "extraction": [
+    {
+      "id": "e1_article_medium",
+      "mode": "generate",
+      "granularity": "medium",
+      "text": "很多人复习时反复看笔记，越看越熟，就以为自己会了。这种熟悉感是一种错觉：看得懂，不等于讲得出。认知科学把主动把知识从脑子里取出来叫作提取练习。每成功提取一次，这条记忆就被加固一次；而反复阅读只是在重复输入，几乎不加固提取路径。所以更好的方法是闭卷用自己的话把答案讲出来。选择题只需要认出答案，简答题要求你重建答案。",
+      "expect": {"min_questions": 2, "max_questions": 8}
+    },
+    {
+      "id": "e2_article_coarse",
+      "mode": "generate",
+      "granularity": "coarse",
+      "text": "HTTP 是无状态协议，服务器不会记住上一次请求。为了维持登录状态，常见做法有两种：一是 Cookie 加 Session，服务器保存会话，浏览器只保存会话编号；二是 Token（如 JWT），服务器签发带签名的令牌，由客户端每次携带，服务器只验签不存状态。前者便于服务端主动注销，后者便于水平扩展。",
+      "expect": {"min_questions": 1, "max_questions": 3}
+    },
+    {
+      "id": "e3_extract_no_invention",
+      "mode": "extract",
+      "granularity": "medium",
+      "text": "TCP 通过序列号、确认应答和超时重传保证可靠传输。三次握手用于同步双方初始序列号。",
+      "answer_text": "1. TCP 如何保证可靠传输？\n答案：序列号、确认应答、超时重传。\n2. 三次握手的目的是什么？\n答案：同步双方的初始序列号，确认双方收发能力。",
+      "expect": {"min_questions": 2, "max_questions": 2, "answers_verbatim": ["序列号、确认应答、超时重传", "同步双方的初始序列号"]}
+    }
+  ]
+}

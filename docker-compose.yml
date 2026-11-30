@@ -1,4 +1,25 @@
-name: zhixing-quiz
+# 知行快刷 · Mac 本地全栈热重载开发编排（V4.0）
+#   docker compose up -d                       # mysql + redis + api(--reload) + worker(--watch) + web(Taro H5 dev)
+#   docker compose logs -f api worker
+# 后端开发配置写在 backend/.env.dev（可选，参照 backend/.env.example）；
+# 注意：backend/.env 是生产配置，本地编排不再读取它。
+name: zhixing-quiz-dev
+
+x-backend-env: &backend-env
+  APP_ENV: development
+  APP_DEBUG: "true"
+  ALLOW_DEV_LOGIN: "true"
+  JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-secret-change-in-production}
+  MYSQL_HOST: mysql
+  MYSQL_PORT: 3306
+  MYSQL_USER: root
+  MYSQL_PASSWORD: ${MYSQL_PASSWORD:-zhixing_dev_pass}
+  MYSQL_DATABASE: ${MYSQL_DATABASE:-zhixing_quiz}
+  REDIS_URL: redis://redis:6379/0
+  ENABLE_ARQ_QUEUE: "true"
+  KB_UPLOAD_DIR: /app/data/uploads
+  LOCAL_IMAGE_DIR: /app/data/static/quiz-images
+  SMTP_ENABLED: ${SMTP_ENABLED:-false}
 
 services:
   mysql:
@@ -36,81 +57,63 @@ services:
       timeout: 3s
       retries: 10
 
-  chroma:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    command: ["chroma", "run", "--host", "0.0.0.0", "--port", "8001", "--path", "/app/data/chroma"]
-    ports:
-      - "${CHROMA_PORT:-8001}:8001"
-    volumes:
-      - app_data:/app/data
-    healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/api/v2/heartbeat', timeout=3)\""]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
   api:
     build:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/app"]
     env_file:
-      - path: ./backend/.env
+      - path: ./backend/.env.dev
         required: false
-    environment:
-      MYSQL_HOST: mysql
-      MYSQL_PORT: 3306
-      REDIS_URL: redis://redis:6379/0
-      CHROMA_HOST: chroma
-      CHROMA_PORT: 8001
-      CHROMA_PERSIST_DIR: /app/data/chroma
-      KB_UPLOAD_DIR: /app/data/uploads
-      LOCAL_IMAGE_DIR: /app/data/static/quiz-images
-      UVICORN_WORKERS: 2
+    environment: *backend-env
     ports:
       - "${APP_PORT:-8000}:8000"
     volumes:
+      - ./backend/app:/app/app
       - app_data:/app/data
     depends_on:
       mysql:
         condition: service_healthy
       redis:
         condition: service_healthy
-      chroma:
-        condition: service_started
 
   worker:
     build:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
-    command: ["arq", "app.workers.arq_worker.WorkerSettings"]
+    command: ["arq", "app.workers.arq_worker.WorkerSettings", "--watch", "/app/app"]
     env_file:
-      - path: ./backend/.env
+      - path: ./backend/.env.dev
         required: false
-    environment:
-      MYSQL_HOST: mysql
-      MYSQL_PORT: 3306
-      REDIS_URL: redis://redis:6379/0
-      CHROMA_HOST: chroma
-      CHROMA_PORT: 8001
-      CHROMA_PERSIST_DIR: /app/data/chroma
-      KB_UPLOAD_DIR: /app/data/uploads
-      LOCAL_IMAGE_DIR: /app/data/static/quiz-images
+    environment: *backend-env
     volumes:
+      - ./backend/app:/app/app
       - app_data:/app/data
     depends_on:
       mysql:
         condition: service_healthy
       redis:
         condition: service_healthy
-      chroma:
-        condition: service_started
+
+  web:
+    image: node:22-bookworm-slim
+    working_dir: /app
+    command: ["sh", "-c", "corepack enable && pnpm install --frozen-lockfile && pnpm dev:h5"]
+    environment:
+      TARO_APP_API_BASE_URL: http://localhost:${APP_PORT:-8000}/api/v1
+      CHOKIDAR_USEPOLLING: "true"
+    ports:
+      - "10086:10086"
+    volumes:
+      - ./frontend:/app
+      - web_node_modules:/app/node_modules
+    depends_on:
+      - api
 
 volumes:
   mysql_data:
   redis_data:
   app_data:
+  web_node_modules:

@@ -1,6 +1,7 @@
 import { PropsWithChildren, useEffect } from 'react'
 import { ensureLogin, getToken, redirectToLogin, usesEmailLoginPage } from './services/api'
 import { applyInitialLoginRoute } from './services/authGuard'
+import '@nutui/nutui-react-taro/dist/style.css'
 import './app.scss'
 
 // H5 生产：在 Taro 路由初始化前同步把无 token 的访问切到登录页（修复「地址是登录页、画面是首页」，见 authGuard.ts）。

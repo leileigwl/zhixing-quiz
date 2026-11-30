@@ -99,7 +99,7 @@ export default function LoginPage() {
         title: '请先同意协议',
         content: AGREE_PROMPT,
         confirmText: '同意',
-        confirmColor: '#4a3ad8',
+        confirmColor: '#18191e',
         cancelText: '暂不',
       }),
     ).catch(() => null)

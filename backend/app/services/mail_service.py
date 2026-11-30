@@ -118,3 +118,41 @@ async def send_login_code(settings: Settings, to_email: str, code: str) -> None:
         )
         raise ServiceUnavailableError("验证码发送失败，请稍后重试") from exc
     logger.info("email_code_sent", to=mask_email(to_email))
+
+
+def build_review_digest_message(
+    settings: Settings, to_email: str, due_count: int, sources: list[str], app_url: str
+) -> EmailMessage:
+    """V4.0 每日复习提醒：只说数量与来源，不在邮件里泄露题目与答案。"""
+    from_addr = (settings.smtp_from or settings.smtp_user).strip()
+    msg = EmailMessage()
+    msg["Subject"] = f"知行快刷：今天有 {due_count} 道重错题待复习"
+    msg["From"] = formataddr((str(Header(SENDER_DISPLAY_NAME, "utf-8")), from_addr))
+    msg["To"] = to_email
+    msg["Message-ID"] = make_msgid(domain=from_addr.partition("@")[2] or None)
+    source_line = "、".join(sources[:3]) + (" 等" if len(sources) > 3 else "")
+    text = (
+        f"你好，\n\n今天有 {due_count} 道重错题到了复习时间，来自：{source_line}。\n"
+        f"花几分钟闭卷讲一遍，比明天重学省力得多。\n\n打开：{app_url}\n\n"
+        "不想再收到提醒，可以在「我的」里关闭复习提醒。\n— 知行快刷"
+    )
+    msg.set_content(text, charset="utf-8")
+    return msg
+
+
+async def send_review_digest(
+    settings: Settings, to_email: str, due_count: int, sources: list[str]
+) -> bool:
+    """发送复习提醒；未配置 SMTP 时只记日志并返回 False（不抛错，cron 继续处理其他用户）。"""
+    if not settings.smtp_configured:
+        logger.info("review_digest_console_backend", to=mask_email(to_email), due=due_count)
+        return False
+    app_url = (getattr(settings, "public_base_url", "") or "").rstrip("/") or "https://study.leileigwl.cn"
+    msg = build_review_digest_message(settings, to_email, due_count, sources, app_url)
+    try:
+        await asyncio.to_thread(_send_via_smtp_blocking, settings, msg)
+    except (smtplib.SMTPException, OSError) as exc:
+        logger.error("review_digest_smtp_failed", to=mask_email(to_email), error=type(exc).__name__)
+        return False
+    logger.info("review_digest_sent", to=mask_email(to_email), due=due_count)
+    return True

@@ -161,19 +161,19 @@
   border-top-right-radius: 14px;
 }
 
-/* V3.0 色彩层：Dock 底色改为深靛，选中项品牌渐变圆 + 白色图标 */
+/* V4.0 回归 MOVEPOP：黑曜石胶囊 Dock，当前 Tab 纯白正圆底座 + 黑曜石图标 */
 .zx-dock-pill {
-  background: #1d1a3a;
-  box-shadow: 0 22px 48px -12px rgba(58, 43, 181, 0.45);
+  background: #18191e;
+  box-shadow: 0 18px 40px -14px rgba(20, 21, 26, 0.45);
 }
 
 .zx-dock-tab.is-active {
-  background: var(--grad-brand);
-  box-shadow: 0 6px 16px rgba(91, 76, 240, 0.5);
+  background: #ffffff;
+  box-shadow: none;
 }
 
 .dock-glyph.is-dark {
-  color: #ffffff;
+  color: #18191e;
 }
 
 .dock-glyph.is-light {

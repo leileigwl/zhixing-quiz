@@ -4,12 +4,12 @@ import { afterEach, describe, expect, it } from 'vitest'
 import LandingPage from './index'
 import { LANDING_FACTS, LANDING_FEATURES, LANDING_STEPS } from './content'
 
-describe('LandingPage（V3.0 门头页）', () => {
+describe('LandingPage（V4.0 门头页）', () => {
   afterEach(cleanup)
 
   it('包含品牌主张、四个核心功能、三步流程与备案号页脚', () => {
     const { container } = render(<LandingPage />)
-    expect(container.querySelector('h1')?.textContent).toContain('记得住')
+    expect(container.querySelector('h1')?.textContent).toContain('讲得出')
     expect(container.querySelectorAll('.ld-feature')).toHaveLength(LANDING_FEATURES.length)
     expect(container.querySelectorAll('.ld-step')).toHaveLength(LANDING_STEPS.length)
     expect(container.querySelectorAll('.ld-fact')).toHaveLength(LANDING_FACTS.length)

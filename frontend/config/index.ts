@@ -7,7 +7,12 @@ export default defineConfig<'webpack5'>(async (merge) => {
   const baseConfig: UserConfigExport<'webpack5'> = {
     projectName: 'zhixing-quiz',
     date: '2026-11-11',
-    designWidth: 750,
+    // NutUI 组件按 375 设计稿编写，其余页面仍是 750 设计稿
+    designWidth(input) {
+      const file = typeof input === 'object' && input ? (input as { file?: string }).file : undefined
+      if (file?.replace(/\\+/g, '/').includes('@nutui')) return 375
+      return 750
+    },
     deviceRatio: {
       640: 2.34 / 2,
       750: 1,

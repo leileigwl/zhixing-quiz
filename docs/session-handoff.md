@@ -1,12 +1,68 @@
 # Session handoff：交接清单
 
-> 最后更新：2026-11-26 10:55 CST（**V3.0 已上线**：PR #11 合并为 main `6fa6ccb`，H5 已发布）
+> 最后更新：2026-11-30 13:05 CST（**V4.0 Slice 1–4 + 1 分制 + MOVEPOP + Agent 层**：分支 `feat/v40-workbench-backend`，仅本地提交，未 push / 未上线）
 
-## 当前进度（V3.0 门头页 + 彩色视觉 + iPad 排布 + 备案贴底 · 2026-11-26 · 已上线 `6fa6ccb`）
+> 线上现状（main 合入记录）：V3.0 已于 2026-11-26 上线 main `6fa6ccb`（study.leileigwl.cn）；回滚 `cp -a /var/www/zhixing-quiz/h5.bak-20261126-1052/. /var/www/zhixing-quiz/h5/`。V4.0 另起独立部署，不动 study 线上服务。
 
-- 上线：H5 已发布，`/opt/zhixing-quiz` 快进到 `6fa6ccb`，后端未重建（纯前端）。回滚：`cp -a /var/www/zhixing-quiz/h5.bak-20261126-1052/. /var/www/zhixing-quiz/h5/`。
-- 部署密钥：沙箱 home 会被重置，新密钥 `hark-deploy-zhixing-2` 私钥放在工作区 `/workspace/.zx-keys/`（不入库），helper `/workspace/.zx-keys/ssh.py`；旧公钥 `hark-deploy-zhixing` 可从服务器 authorized_keys 删掉。
-- MySQL 备份 cron 首次自动运行 2026-11-26 03:30 成功（12 张表）。
+## 本轮（2026-11-30 12:42 之后，用户指令）
+- [x] **采分点统一 1 分**：总分 = 采分点个数。`RubricItem.score` 校验器强制 1；文档里的「（2分）」只去掉不采用；模型输出分值忽略；读库时存量旧分值也归一；前端预览去掉分值输入，显示「N 道题、M 个采分点，满分 M 分」。（历史已批改轮次的 answer_records 分数保留原值，不回算。）
+- [x] **UI 回归 V2「MOVEPOP 暖石膏 × 奶油黄 × 雾天蓝 × 黑曜石」**（`docs/02-design/v2-ui-design-system.md`）：token 映射回 V2 值；焦点卡奶油黄、导入卡雾天蓝、主按钮 / Dock 黑曜石、Dock 当前项白色圆底。
+- [x] **NutUI**：`@nutui/nutui-react-taro@3`，Switch（复习提醒）、Progress（学习集 / Anki 进度）、Tag（学习集类型）；`config/index.ts` designWidth 对 @nutui 文件按 375。
+- [x] **Agent 层**（参考 heaven999b/hello-agent-system agentkit，`backend/app/agent/`）：LangChain LCEL 回归为 LLM 实现（`LangChainStudyLLM`，max_retries=0）；`ResilientStudyLLM` 全抖动重试 → **Redis 共享三态熔断** → 备用模型降级 + 舱壁；`<untrusted_data>` 隔离 + 作答注入防护（命中注入时模型判的 full 作废）；**Redis 批改缓存**（7 天）与**每用户每日 AI 预算**（`LLM_DAILY_CALL_LIMIT_PER_USER`，超额走启发式兜底 / 拆题提示）。
+- 闸门：后端 ruff ✓、pytest 212 passed（含 MySQL 契约）、真实 GLM 评估 批改 15/15 + 锚点 10/10；前端 lint/typecheck ✓、vitest 176 ✓、build:h5 ✓、e2e 36 ✓；真实后端截图 12 张（`v40-screens/`）。
+
+## 下次继续（建议顺序）
+1. 用户确认后 `git push origin feat/v40-workbench-backend` 开 PR。
+2. 更多 NutUI 替换（Dialog 替 showModal、Toast、Collapse 折叠标准答案、Uploader）；Anki 页进度条在 Taro 下的触屏验证。
+3. agentkit 剩余可借鉴：调用 Tracer（每次拆题 / 批改记 token、耗时、模型）+ 审计；离线 eval 进 CI（用录制响应）。
+4. 上线前：线上 `.env` 补 LLM_* 与 LLM_EXTRA_BODY、备份、安全审计；V2 旧表删除由用户决定。
+
+---
+
+## 当前进度（V4.0 Slice 2–4 · 2026-11-30）
+
+> 用户 2026-11-30 11:44 授权：Slice 2 页面、讲义 Redis 缓存、复习提醒 cron、真实模型黄金样本评估、Slice 4 下线 V2「都可以自己完善并继续开发」，并提供 GLM-5.3-Flash（SCNet）测试接口；按此视为 v40 原型方向已确认。**key 未写入仓库。**
+
+- [x] 后端：讲义 Redis 缓存（user 校验 + ETag，解析 / 确认 / 删除主动失效）；每日 08:00（Asia/Shanghai）邮件复习提醒（默认关闭、每人每天一封、只写题数）；`/study/preferences` 增加 `review_reminder_enabled`；`LLM_EXTRA_BODY` 透传 + `reasoning_content` / `<think>` 兜底。
+- [x] 真实模型评估 `backend/tests/evals/`（`STUDY_EVAL=1` 手动跑）：GLM-5.3-Flash 关闭思考后批改采分点准确率 15/15、拆题锚点命中 7/7、忠实抽取逐字保留答案。
+- [x] 前端：3 Tab（今日 / 学习集 / 我的）+ 学习集详情 / 导入 / 解析预览（可编辑 + 锚点定位）/ 章节工作台（读讲义 → 闭卷盲答 → 交卷）/ 复盘（采分点打勾 + 标准答案 + 原文 + 手动标重错）/ Anki（盲答 → 批改 → 自评）；门头页文案改 V4。
+- [x] Slice 4：删除 V2 路由 / 服务 / 仓储 / 模型 / 前端页面与接口；移除 langchain、chromadb、dashscope 依赖（顺带消除 chromadb 未修复漏洞）与 compose 里的 chroma；V2 旧表**未删除**，脚本 `deploy/sql/v4-drop-v2-tables.sql` 待备份后人工执行。
+- [x] E2E 改写为 V4 闭环：36 条通过（mock 后端）。
+- [x] 沙箱真实全链路：uvicorn + arq worker + Redis + MariaDB + GLM-5.3-Flash，导入文章 → 真实拆题 → 确认 → 盲答 → 真实批改 7/10 → Anki 真实批改；截图在项目工作区 `v40-screens/`（12 张，无横向溢出、无 JS 报错）。
+
+**闸门**：后端 `ruff` 通过、`pytest` 191 passed（含 MySQL 契约，需 `ZQ_IT_MYSQL_HOST`）；前端 `lint` / `typecheck` 通过、`test:coverage` 21 files / 177 passed（lines 92.4）、`build:h5` 通过、`pnpm e2e` 36 passed。
+**未实机验证**：Mac 上 `docker compose up`（沙箱无 Docker）；MySQL 8.0（沙箱为 MariaDB 11.8，CI 已配 MySQL 8 service）；`build:weapp`（小程序软冻结，本轮未跑）；真实 SMTP 发提醒邮件；iOS / 微信内置浏览器。
+
+**上线前必做**：
+1. 线上 `backend/.env` 补 `LLM_API_KEY / LLM_BASE_URL / LLM_MODEL / LLM_EXTRA_BODY`，`ENABLE_ARQ_QUEUE=true`。
+2. 先 `bash deploy/backup-mysql.sh`；V2 旧表是否删除由负责人决定后执行 SQL 脚本。
+3. 按 AGENTS.md 跑上线前安全审计门控。
+4. `git push origin feat/v40-workbench-backend` 开 PR（需用户授权）。
+
+**下一步建议**：自定义 AI 接口配置（「我的」已留占位）、整书批量拆题进度页、复盘第 N 轮与第 1 轮对比、小程序端适配。
+
+---
+
+## 当前进度（V4.0 纯学习工作台 · Slice 1 后端核心 + 前端服务层 · 2026-11-29）
+
+- [x] Stage 0：PRODUCT / ARCHITECTURE / PRD / system-architecture + `v40-learning-workbench.html` 原型已提交（**原型仍待用户确认**，按原型门控 `frontend/pages` 未动）。
+- [x] OpenSpec：`openspec/changes/v4-slice1-study-core-backend/`（proposal / design / spec / tasks + 实施记录）。
+- [x] 后端（TDD，先 Red 后 Green）：8 张 V4 新表（`study_` 前缀与 V2 并存）、`users.default_granularity` / `starter_seeded`；章节切分、自带题库确定性解析、采分点确定性计分、单题 SM-2（3 次 good 毕业）、分轮/双触发重错、《学习方法指南》预置、Provider 无关 `StudyLLM` + 双轨 Prompt、锚点对齐、无模型启发式兜底批改；`/api/v1/study/*` 路由（JWT 归属、ETag 304、防剧透、限流）；ARQ `job_study_extract` / `job_study_grade`。
+- [x] 前端服务层（无页面）：`src/services/study/{types,studyApi,draftStore,reviewModel}.ts` + 11 条单测（双层草稿合并/节流、任务轮询、导入 4010 重试）。
+- [x] 本地 compose 改为热重载（api --reload / worker --watch / web Taro dev / chroma 走 `--profile vector`，不再读生产 `backend/.env`，开发配置用 `backend/.env.dev`）；CI backend job 接 MySQL 8 service 跑真实契约测试。
+
+**实际执行**：`uv run ruff check app tests` 通过；`uv run pytest -q` → 327 passed / 4 skipped；带 `ZQ_IT_MYSQL_HOST`（沙箱 MariaDB 11.8）→ **331 passed**；前端 `pnpm typecheck` 通过、eslint 无报错、`pnpm test:coverage` 29 files / 265 passed（lines 90.6）。沙箱用 uvicorn + arq worker + Redis 实跑：dev-login → 指南预置 → 配对导入 → ARQ 抽取任务 completed。
+**未实机验证**：Mac Docker Compose 实际启动（沙箱无 Docker，只做了 YAML 校验）；真实 LLM 拆题/批改（无 key，仅 Fake LLM）；MySQL 8.0（沙箱为 MariaDB）；`build:h5` / `build:weapp` / e2e 本轮未跑（未改页面）。
+
+**下一步**：
+1. 用户确认 V4.0 原型 → Slice 2 前端页面（今日 / 学习集 / 导入+解析预览 / 章节工作台 / 复盘 / Anki）接 `services/study`。
+2. Slice 2 后端补：讲义 Redis 缓存、到期复习提醒 cron、真实 LLM 黄金样本 `tests/evals/`。
+3. Slice 4：V2 旧表与旧路由下线；评估去掉 `study_` 前缀。
+4. 推 GitHub 前：`git push origin feat/v40-workbench-backend` 并开 PR（需用户授权）。
+
+---
+
+## 当前进度（V3.0 门头页 + 彩色视觉 + iPad 排布 + 备案贴底 · 2026-11-26 · 进行中）
 
 > 用户 2026-11-26 02:36 授权：配色改得更有颜色、新增公开门头页、修 iPad 排布与备案位置、加 E2E 与 CI，**做好直接上线，免确认原型**（AGENTS.md 原型门控按她的授权跳过，仍在 `docs/02-design/prototypes/v30-landing-and-color.html` 留设计记录）。
 

@@ -9,7 +9,7 @@ from app.core.auth import create_token
 from app.core.config import get_settings
 from app.core.exceptions import AuthenticationError, AuthorizationError
 from app.models.user import LoginResponse, UserBrief, UserProfile
-from app.repositories import quiz_repository, user_repository
+from app.repositories import study_repository, user_repository
 
 logger = structlog.get_logger()
 
@@ -102,8 +102,7 @@ async def get_profile(user_id: int) -> UserProfile:
     if user is None:
         raise AuthenticationError("用户不存在")
 
-    quiz_count = await quiz_repository.get_user_quiz_count(user_id)
-    answer_stats = await quiz_repository.get_user_answer_stats(user_id)
+    stats = await study_repository.user_practice_stats(user_id)
 
     return UserProfile(
         id=user["id"],
@@ -111,9 +110,9 @@ async def get_profile(user_id: int) -> UserProfile:
         avatar_url=user["avatar_url"],
         total_xp=user["total_xp"],
         streak_days=int(user.get("streak_days") or 0),
-        quiz_count=quiz_count,
-        correct_count=answer_stats["correct_count"],
-        average_accuracy=answer_stats["average_accuracy"],
+        quiz_count=stats["rounds_completed"],
+        correct_count=stats["answers_passed"],
+        average_accuracy=stats["average_accuracy"],
     )
 
 

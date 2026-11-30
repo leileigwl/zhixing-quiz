@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>知行快刷 V4.0 交互原型 · 纯主观输出学习工作台（3 Tab / 双轨解析 / 防剧透 / Anki）</title>
+  <style>
+    /* 继承 V3.0 色彩 Token（docs/02-design/prototypes/v30-landing-and-color.html）+ V4.0 NutUI 变量映射语义 */
+    :root {
+      --brand-500: #5b4cf0;
+      --brand-600: #4a3ad8;
+      --brand-700: #3a2bb5;
+      --brand-50: #f0eeff;
+      --brand-100: #e2defe;
+      --coral-500: #ff6b4a;
+      --coral-700: #c2410c;
+      --coral-50: #fff0eb;
+      --mint-500: #1fbf8f;
+      --mint-700: #047857;
+      --mint-50: #e6f8f1;
+      --sky-500: #3b9cf0;
+      --sky-700: #1d63b0;
+      --sky-50: #e7f2fe;
+      --butter-500: #ffc83d;
+      --butter-700: #8a5a00;
+      --butter-50: #fff6d9;
+      --berry-500: #ec4899;
+      --berry-50: #fdeaf4;
+      --grad-hero: linear-gradient(135deg, #4f46e5 0%, #7c3aed 52%, #db2777 100%);
+      --grad-brand: linear-gradient(135deg, #5b4cf0 0%, #7c3aed 100%);
+      --grad-warm: linear-gradient(135deg, #ffc83d 0%, #ff8a5b 100%);
+      --grad-cool: linear-gradient(135deg, #1d63b0 0%, #047857 100%);
+
+      --bg-canvas: #f5f4fb;
+      --surface-card: #ffffff;
+      --surface-soft: #efeef7;
+      --surface-stone: #e6e3f5;
+      --ink-900: #17162b;
+      --ink-700: #3a3953;
+      --ink-600: #4d4c66;
+      --ink-500: #62617a;
+      --ink-400: #8e8da4;
+      --hairline: rgba(23, 22, 43, 0.09);
+      --shadow-sm: 0 4px 14px rgba(23, 22, 43, 0.05);
+      --shadow-md: 0 10px 28px rgba(23, 22, 43, 0.07);
+      --dock-h: 62px;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { background: var(--bg-canvas); color: var(--ink-900); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Text", "Microsoft YaHei", sans-serif; font-size: 14px; line-height: 1.55; overflow-x: hidden; }
+    button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: inherit; }
+    input, textarea, select { font: inherit; color: inherit; }
+    a { color: inherit; text-decoration: none; }
+
+    /* 查看器外壳模式 vs 应用内 iframe 模式 */
+    .app-root { display: none; min-height: 100vh; }
+    body.app-mode .app-root { display: flex; flex-direction: column; min-height: 100vh; }
+    body.app-mode .viewer { display: none; }
+
+    .viewer { min-height: 100vh; display: flex; flex-direction: column; }
+    .v-bar {
+      position: sticky; top: 0; z-index: 50;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+      padding: 10px 18px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--hairline);
+    }
+    .v-brand { font-weight: 800; font-size: 15px; display: flex; align-items: center; gap: 8px; margin-right: auto; }
+    .v-badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--brand-50); color: var(--brand-700); font-weight: 700; }
+    .v-seg { display: inline-flex; background: var(--surface-soft); padding: 3px; border-radius: 999px; gap: 2px; }
+    .v-seg button { padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--ink-600); transition: all 140ms; }
+    .v-seg button.on { background: var(--ink-900); color: #fff; }
+    .v-toggle { padding: 5px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600; border: 1px solid var(--hairline); background: #fff; color: var(--ink-700); }
+    .v-toggle.on { background: var(--brand-50); border-color: var(--brand-500); color: var(--brand-700); }
+    .v-stage { flex: 1; padding: 20px; display: flex; justify-content: center; align-items: flex-start; overflow: auto; }
+    .v-frame-wrap {
+      background: #fff; border-radius: 24px; padding: 10px;
+      box-shadow: 0 20px 55px rgba(23, 22, 43, 0.12);
+      border: 1px solid var(--hairline);
+      transition: width 220ms ease;
+    }
+    .v-frame { width: 100%; height: 820px; border: 0; border-radius: 16px; background: var(--bg-canvas); display: block; }
+
+    /* 组件与 SDD 标注 */
+    .anno {
+      display: none; margin-bottom: 12px; padding: 6px 10px; border-radius: 10px;
+      background: var(--sky-50); border: 1px dashed var(--sky-500); color: var(--sky-700);
+      font-size: 12px; font-weight: 600;
+    }
+    html.notes .anno { display: block; }
+
+    /* 触控手感与焦点环 */
+    .tap { position: relative; transition: transform 120ms ease, opacity 120ms ease, box-shadow 160ms ease; touch-action: manipulation; }
+    .tap:active { transform: scale(0.98); }
+    :focus-visible { outline: 3px solid rgba(91, 76, 240, 0.45); outline-offset: 2px; }
+    .btn {
+      min-height: 44px; padding: 0 18px; border-radius: 999px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      font-weight: 700; font-size: 14px; white-space: nowrap;
+    }
+    .btn-sm { min-height: 36px; padding: 0 12px; font-size: 12.5px; position: relative; }
+    .btn-sm::after { content: ""; position: absolute; inset: -4px 0; }
+    .btn-primary { background: var(--grad-brand); color: #fff; box-shadow: 0 6px 16px rgba(91, 76, 240, 0.25); }
+    .btn-dark { background: var(--ink-900); color: #fff; }
+    .btn-soft { background: var(--surface-soft); color: var(--ink-700); }
+    .btn-outline { background: #fff; border: 1px solid var(--hairline); color: var(--ink-700); }
+    .btn-danger-soft { background: var(--coral-50); color: var(--coral-700); }
+
+    /* Pill / Tag（模拟 NutUI Tag） */
+    .tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .tag-brand { background: var(--brand-50); color: var(--brand-700); }
+    .tag-mint { background: var(--mint-50); color: var(--mint-700); }
+    .tag-coral { background: var(--coral-50); color: var(--coral-700); }
+    .tag-sky { background: var(--sky-50); color: var(--sky-700); }
+    .tag-butter { background: var(--butter-50); color: var(--butter-700); }
+    .tag-soft { background: var(--surface-soft); color: var(--ink-600); }
+
+    .card { background: var(--surface-card); border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--shadow-sm); border: 1px solid rgba(23,22,43,0.04); }
+    .sub { color: var(--ink-500); font-size: 13px; }
+    .title-lg { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+    .title-md { font-size: 16px; font-weight: 800; }
+
+    /* 响应式应用壳：<768 手机底栏，768-1099 平板居中加宽 880 仍底栏，>=1100 左侧 232px 侧栏 + 内容 1120 */
+    .shell { display: flex; flex-direction: column; min-height: 100vh; }
+    .sidenav { display: none; }
+    .main-wrap { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 560px; margin: 0 auto; padding: 16px 14px calc(var(--dock-h) + 32px); }
+    .main-wrap.no-nav { padding-bottom: 24px; }
+    .page { display: none; flex: 1; flex-direction: column; gap: 14px; }
+    .page.on { display: flex; }
+
+    /* 顶部快捷条（只用于原型快速跳转任意页面） */
+    .proto-bar {
+      display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 8px 12px;
+      background: #17162b; color: #fff; font-size: 12px;
+    }
+    .proto-bar span { opacity: .65; white-space: nowrap; margin-right: 4px; }
+    .proto-bar button { padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.12); color: #fff; white-space: nowrap; font-weight: 600; }
+    .proto-bar button.on { background: var(--brand-500); }
+
+    /* 底部 FloatingDock（3 Tab：今日 / 学习集 / 我的） */
+    .dock-wrap {
+      position: fixed; left: 0; right: 0; bottom: 14px; z-index: 40;
+      display: flex; justify-content: center; pointer-events: none; padding: 0 16px;
+    }
+    .dock {
+      pointer-events: auto;
+      width: 100%; max-width: 360px; height: var(--dock-h);
+      background: var(--ink-900); border-radius: 999px;
+      padding: 6px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      box-shadow: 0 14px 34px rgba(23, 22, 43, 0.28);
+    }
+    .dock button {
+      border-radius: 999px; color: rgba(255,255,255,0.68);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      font-size: 11px; font-weight: 700;
+    }
+    .dock button.on { background: #fff; color: var(--ink-900); }
+    .dock.hide { display: none; }
+
+    /* 备案页脚：纵向 flex margin-top:auto 贴底 */
+    .icp-footer { margin-top: auto; padding: 18px 8px 6px; text-align: center; font-size: 12px; color: var(--ink-400); }
+    .icp-footer a:hover { color: var(--ink-700); text-decoration: underline; }
+
+    /* 768-1099 iPad 竖屏：加宽至 880，仍用底部 Dock */
+    @media (min-width: 768px) {
+      .main-wrap { max-width: 880px; padding: 22px 24px calc(var(--dock-h) + 38px); }
+      .grid-2-md { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    }
+
+    /* >=1100 宽屏：232px 侧栏 + 1120 内容 */
+    @media (min-width: 1100px) {
+      .shell.has-nav { flex-direction: row; }
+      .sidenav {
+        display: flex; flex-direction: column; gap: 8px;
+        width: 232px; flex-shrink: 0; position: sticky; top: 36px; height: calc(100vh - 36px);
+        background: #fff; border-right: 1px solid var(--hairline); padding: 20px 14px;
+      }
+      .shell:not(.has-nav) .sidenav { display: none; }
+      .sidenav-brand { font-size: 18px; font-weight: 900; padding: 4px 10px 14px; display: flex; align-items: center; gap: 8px; }
+      .sidenav-brand i { width: 28px; height: 28px; border-radius: 9px; background: var(--grad-brand); display: inline-flex; align-items: center; justify-content: center; color: #fff; font-style: normal; font-size: 14px; }
+      .sidenav .nav-item {
+        min-height: 44px; padding: 0 12px; border-radius: 12px;
+        display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink-600);
+      }
+      .sidenav .nav-item.on { background: var(--brand-50); color: var(--brand-700); }
+      .dock-wrap { display: none; }
+      .main-wrap { max-width: 1120px; padding: 24px 32px 32px; }
+      .grid-7-5 { display: grid; grid-template-columns: 7fr 5fr; gap: 18px; align-items: start; }
+      .grid-5-7 { display: grid; grid-template-columns: 5fr 7fr; gap: 18px; align-items: start; }
+      .grid-6-6 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+    }
+
+    /* 页面内组件细节 */
+    .hero-card { border-radius: 24px; padding: 26px 22px; color: #fff; background: var(--grad-hero); box-shadow: var(--shadow-md); }
+    .hero-card h1 { font-size: 26px; line-height: 1.25; margin: 10px 0; font-weight: 900; }
+    .anki-banner {
+      border-radius: 22px; padding: 20px; color: #17162b; background: var(--grad-warm);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .set-item { display: flex; flex-direction: column; gap: 10px; }
+    .set-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .progress-bar { height: 7px; background: var(--surface-soft); border-radius: 999px; overflow: hidden; }
+    .progress-bar > i { display: block; height: 100%; background: var(--grad-brand); border-radius: 999px; }
+
+    /* NutUI 风格分段条与表单控件 */
+    .nut-seg { display: inline-flex; flex-wrap: wrap; gap: 6px; background: var(--surface-soft); padding: 4px; border-radius: 12px; }
+    .nut-seg button { min-height: 36px; padding: 0 12px; border-radius: 9px; font-size: 13px; font-weight: 700; color: var(--ink-600); }
+    .nut-seg button.on { background: #fff; color: var(--brand-700); box-shadow: 0 2px 8px rgba(23,22,43,0.08); }
+    .nut-input, .nut-textarea {
+      width: 100%; border-radius: 14px; border: 1.5px solid var(--hairline); background: var(--bg-canvas);
+      padding: 12px 14px; transition: border-color 140ms, background-color 140ms;
+    }
+    .nut-input:focus, .nut-textarea:focus { outline: none; border-color: var(--brand-500); background: #fff; }
+    .nut-textarea { min-height: 112px; resize: vertical; line-height: 1.6; }
+
+    /* 步骤条（NutUI Steps 语义） */
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .step { padding: 8px 10px; border-radius: 12px; background: var(--surface-soft); font-size: 12px; font-weight: 700; color: var(--ink-500); text-align: center; }
+    .step.on { background: var(--brand-50); color: var(--brand-700); border: 1px solid var(--brand-100); }
+    .step.done { background: var(--mint-50); color: var(--mint-700); }
+
+    /* 讲义阅读与原文锚点高亮 */
+    .md-box {
+      background: #fff; border: 1px solid var(--hairline); border-radius: 16px; padding: 18px;
+      line-height: 1.75; color: var(--ink-700);
+    }
+    .md-box h3 { color: var(--ink-900); font-size: 16px; margin: 12px 0 6px; }
+    .md-box h3:first-child { margin-top: 0; }
+    .md-box mark { background: var(--butter-50); color: var(--ink-900); padding: 1px 4px; border-radius: 4px; border-bottom: 2px solid var(--butter-500); }
+
+    /* 采分点打勾清单（RubricChecklist 组件） */
+    .rubric-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+    .rubric-row {
+      display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px;
+      border-radius: 12px; border: 1px solid var(--hairline); background: var(--bg-canvas);
+      font-size: 13px;
+    }
+    .rubric-row.full { background: var(--mint-50); border-color: rgba(31,191,143,0.3); }
+    .rubric-row.partial { background: var(--butter-50); border-color: rgba(255,200,61,0.45); }
+    .rubric-row.missed { background: var(--coral-50); border-color: rgba(255,107,74,0.3); }
+    .r-icon { width: 22px; height: 22px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-weight: 900; font-size: 12px; flex-shrink: 0; }
+    .full .r-icon { background: var(--mint-500); color: #fff; }
+    .partial .r-icon { background: var(--butter-500); color: var(--ink-900); }
+    .missed .r-icon { background: var(--coral-500); color: #fff; }
+
+    /* Modal 模拟（防剧透偷看确认 / 删除确认） */
+    .modal-mask {
+      position: fixed; inset: 0; z-index: 80; background: rgba(23,22,43,0.45);
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-mask.on { display: flex; }
+    .modal-box { background: #fff; border-radius: 22px; max-width: 400px; width: 100%; padding: 22px; box-shadow: 0 24px 60px rgba(23,22,43,0.22); }
+  </style>
+</head>
+<body>
+  <!-- 外部查看器：快速切宽度 & 显示组件注释 -->
+  <div class="viewer">
+    <div class="v-bar">
+      <div class="v-brand">
+        <span>知行快刷 V4.0 原型</span>
+        <span class="v-badge">纯主观输出学习工作台 · 待确认</span>
+      </div>
+      <div class="v-seg" id="vp-seg">
+        <button data-w="390" class="on">手机 390</button>
+        <button data-w="820">iPad 竖屏 820</button>
+        <button data-w="1440">桌面宽屏 1440</button>
+      </div>
+      <button class="v-toggle" id="btn-notes">显示组件 & SDD 标注</button>
+    </div>
+    <div class="v-stage">
+      <div class="v-frame-wrap" id="frame-wrap" style="width: 412px;">
+        <iframe class="v-frame" id="proto-frame" title="V4.0 Prototype Viewport"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <!-- 实际渲染在 iframe 内的可交互应用原型 -->
+  <div class="app-root">
+    <!-- 顶部原型快速导览栏（仅原型演示切屏用，实际产品不含此黑条） -->
+    <div class="proto-bar" id="proto-nav">
+      <span>原型直达：</span>
+      <button data-go="landing">门头页</button>
+      <button data-go="login">登录</button>
+      <button data-go="today" class="on">今日</button>
+      <button data-go="sets">学习集</button>
+      <button data-go="set-detail">集详情</button>
+      <button data-go="import">导入/预览</button>
+      <button data-go="chapter-study">读讲义/盲答</button>
+      <button data-go="round-report">分轮对照</button>
+      <button data-go="anki-review">Anki混刷</button>
+      <button data-go="profile">我的</button>
+    </div>
+
+    <div class="shell has-nav" id="app-shell">
+      <!-- ≥1100 宽屏左侧导航 -->
+      <aside class="sidenav" aria-label="主导航">
+        <div class="sidenav-brand"><i>知</i><span>知行快刷 V4</span></div>
+        <button class="nav-item on tap" data-tab="today"><span>☀</span><span>今日复习</span></button>
+        <button class="nav-item tap" data-tab="sets"><span>📚</span><span>学习集</span></button>
+        <button class="nav-item tap" data-tab="profile"><span>👤</span><span>我的</span></button>
+        <div style="margin-top:auto;padding:10px;border-radius:14px;background:var(--bg-canvas);font-size:12px;color:var(--ink-500);">
+          <b style="color:var(--ink-900);display:block;margin-bottom:4px;">组件栈</b>
+          Taro 4 + NutUI-React-Taro<br/>+ marked / DOMPurify
+        </div>
+      </aside>
+
+      <main class="main-wrap" id="main-wrap">
+        <!-- 1. 门头页 -->
+        <section class="page" id="p-landing">
+          <div class="anno">门头页（H5 公开页）：复用 V3.0 Hero 与渐变，展示 V4.0「读材料→盲答→采分点对照」闭环演示截图（注：不含真实隐私数据）</div>
+          <div class="hero-card">
+            <span class="tag" style="background:rgba(255,255,255,0.2);color:#fff;">V4.0 纯主观输出学习工作台</span>
+            <h1>读透材料、闭卷盲答、<br/>按采分点真正讲出答案</h1>
+            <p style="opacity:.92;font-size:14px;margin-bottom:16px;">上传一篇文章、一对讲义答案，或整本教材——AI 忠实拆出采分点，带你完成防剧透盲答、分轮重错与 Anki 间隔复习。</p>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;">
+              <button class="btn btn-dark tap" data-go="login">邮箱登录 / 开始使用 →</button>
+              <button class="btn" style="background:rgba(255,255,255,0.2);color:#fff;" data-go="today">预览工作台</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <span class="title-md">工作台效果演示（三步闭环）</span>
+              <span class="tag tag-sky">效果示意</span>
+            </div>
+            <div class="grid-2-md" style="gap:10px;">
+              <div style="padding:12px;border-radius:14px;background:var(--bg-canvas);">
+                <div class="tag tag-brand" style="margin-bottom:6px;">01 灵活拆解</div>
+                <div style="font-weight:700;margin-bottom:4px;">讲义/稿件 → 结构化采分点</div>
+                <div class="sub">支持粗/中/细颗粒度，原文锚点一眼对照，不瞎编脱离教材的题。</div>
+              </div>
+              <div style="padding:12px;border-radius:14px;background:var(--bg-canvas);">
+                <div class="tag tag-mint" style="margin-bottom:6px;">02 防剧透盲答 + 采分点打勾</div>
+                <div style="font-weight:700;margin-bottom:4px;">✓ 命中 / △ 部分 / ✗ 遗漏</div>
+                <div class="sub">整章闭卷作答自动存草稿，批改后展开标答并手动标重错入 Anki。</div>
+              </div>
+            </div>
+          </div>
+          <div class="icp-footer">浙ICP备2026102405号-1 · <a href="https://beian.miit.gov.cn/" target="_blank">工业和信息化部备案系统</a></div>
+        </section>
+
+        <!-- 2. 登录页（复用 V3.0 邮箱验证码） -->
+        <section class="page" id="p-login">
+          <div class="anno">复用现有 login/index.tsx 与 emailLogin.ts（邮箱 6 位验证码 + 协议弹窗 + 60s 倒计时），仅更新 HERO_VALUES 卖点文案</div>
+          <div class="grid-6-6">
+            <div class="hero-card">
+              <span class="tag" style="background:rgba(255,255,255,0.2);color:#fff;">复用现有邮箱 OTP 鉴权</span>
+              <h1>知行快刷 V4.0</h1>
+              <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px;font-size:13.5px;">
+                <div>• <b>双轨文档拆解</b>：自带答案忠实抽，纯文章按颗粒度锚定原文拆</div>
+                <div>• <b>两段式防剧透</b>：读完讲义闭卷盲答，批改后再展开标答对照</div>
+                <div>• <b>分轮重错 + Anki</b>：薄弱单题跨集混刷，抗遗忘到底</div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="title-lg" style="margin-bottom:4px;">邮箱验证码登录</div>
+              <div class="sub" style="margin-bottom:14px;">首次登录自动建号并预置《学习方法指南》学习集</div>
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <input class="nut-input" placeholder="输入任意邮箱（如 user@example.com）" value="study@example.com" />
+                <div style="display:flex;gap:8px;">
+                  <input class="nut-input" placeholder="6 位验证码" value="123456" />
+                  <button class="btn btn-outline tap" style="flex-shrink:0;" onclick="this.textContent='58s 重发'">获取验证码</button>
+                </div>
+                <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-600);min-height:36px;">
+                  <input type="checkbox" checked /> 我已阅读并同意《用户协议》和《隐私政策》
+                </label>
+                <button class="btn btn-primary tap" data-go="today">登录进入工作台 →</button>
+              </div>
+            </div>
+          </div>
+          <div class="icp-footer">浙ICP备2026102405号-1</div>
+        </section>
+
+        <!-- 3. Tab 1：今日 -->
+        <section class="page on" id="p-today">
+          <div class="anno">Tab 1 今日（组件：Anki 到期卡 + 续练卡 + NutUI Button/Tag）。切换「有到期 / 已清零」查看空状态</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <div>
+              <div class="title-lg">今日学习</div>
+              <div class="sub">先清零到期重错，再推进新章节输出</div>
+            </div>
+            <button class="btn btn-sm btn-outline tap" id="toggle-due-empty">切换空态演示</button>
+          </div>
+
+          <!-- 置顶全局 Anki 待复习卡 -->
+          <div class="anki-banner" id="anki-due-card">
+            <div>
+              <div class="tag" style="background:rgba(23,22,43,0.12);color:#17162b;margin-bottom:6px;">Anki 全局间隔队列</div>
+              <div class="title-lg">今日到期 4 道重错题</div>
+              <div style="font-size:13px;opacity:.85;margin-top:2px;">来源：《学习方法指南》2 题 · 《C 语言精讲》2 题</div>
+            </div>
+            <button class="btn btn-dark tap" data-go="anki-review">立即混刷 →</button>
+          </div>
+
+          <div class="card" id="anki-empty-card" style="display:none;background:var(--mint-50);border-color:rgba(31,191,143,0.3);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+              <div>
+                <div class="tag tag-mint" style="margin-bottom:4px;">今日清零</div>
+                <div class="title-md">当前没有到期的 Anki 重错题</div>
+                <div class="sub">去「学习集」开一章新材料，或上传新讲义吧</div>
+              </div>
+              <button class="btn btn-sm btn-outline tap" data-go="sets">去学习集</button>
+            </div>
+          </div>
+
+          <div class="grid-7-5">
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <span class="title-md">最近在学 · 一键续练</span>
+                <span class="tag tag-brand">草稿自动保存</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <div style="padding:12px;border-radius:14px;background:var(--bg-canvas);display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                  <div>
+                    <div style="font-weight:800;">《C 语言精讲》· 第 3 章 指针与内存</div>
+                    <div class="sub">第 1 轮盲答草稿已填 3/6 题 · 2 分钟前</div>
+                  </div>
+                  <button class="btn btn-sm btn-primary tap" data-go="chapter-study">继续盲答</button>
+                </div>
+                <div style="padding:12px;border-radius:14px;background:var(--bg-canvas);display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                  <div>
+                    <div style="font-weight:800;">《学习方法指南》· 为什么用输出式背题法</div>
+                    <div class="sub">内置示例学习集 · 尚未开始练习</div>
+                  </div>
+                  <button class="btn btn-sm btn-outline tap" data-go="chapter-study">读讲义</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="title-md" style="margin-bottom:6px;">导入新学习材料</div>
+              <div class="sub" style="margin-bottom:14px;">支持单篇文章（背稿）、配对讲义+答案或整本书，支持 .md / .pdf / .docx / .txt</div>
+              <button class="btn btn-primary tap" style="width:100%;" data-go="import">+ 上传资料 / 解析预览</button>
+            </div>
+          </div>
+          <div class="icp-footer">浙ICP备2026102405号-1</div>
+        </section>
+
+        <!-- 4. Tab 2：学习集 -->
+        <section class="page" id="p-sets">
+          <div class="anno">Tab 2 学习集（替代原“口袋”）：两级结构「学习集 → 章节」，预置官方《学习方法指南》同级可删，无外层多余分类</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <div>
+              <div class="title-lg">我的学习集</div>
+              <div class="sub">共 3 个学习集 · 按最近学习排序</div>
+            </div>
+            <button class="btn btn-primary tap" data-go="import">+ 新建导入</button>
+          </div>
+
+          <div class="grid-2-md" style="display:grid;gap:12px;">
+            <div class="card set-item" style="border:1.5px solid var(--brand-100);">
+              <div class="set-head">
+                <div>
+                  <div style="display:flex;gap:6px;margin-bottom:6px;">
+                    <span class="tag tag-brand">官方指南 · 可删</span>
+                    <span class="tag tag-soft">单篇示范</span>
+                  </div>
+                  <div class="title-md">为什么要用「输出式背题法」学习？</div>
+                </div>
+                <span class="tag tag-soft">未练习</span>
+              </div>
+              <div class="sub">包含 1 节短讲义 + 3 道示范简答题（含采分点），带你走通完整工作流</div>
+              <div style="display:flex;gap:8px;">
+                <button class="btn btn-sm btn-primary tap" data-go="chapter-study">开始体验 →</button>
+                <button class="btn btn-sm btn-outline tap" data-go="set-detail">查看详情</button>
+              </div>
+            </div>
+
+            <div class="card set-item">
+              <div class="set-head">
+                <div>
+                  <div style="display:flex;gap:6px;margin-bottom:6px;">
+                    <span class="tag tag-sky">书籍多章</span>
+                    <span class="tag tag-coral">重错 3 题</span>
+                  </div>
+                  <div class="title-md">C 语言精讲（教材 + 课后习题）</div>
+                </div>
+                <span class="sub">已拆 3/12 章</span>
+              </div>
+              <div class="progress-bar"><i style="width:25%;"></i></div>
+              <div class="sub">全书目录已切出 12 章，其余章节可按需随时解析</div>
+              <div style="display:flex;gap:8px;">
+                <button class="btn btn-sm btn-dark tap" data-go="set-detail">进入章节目录 →</button>
+              </div>
+            </div>
+
+            <div class="card set-item">
+              <div class="set-head">
+                <div>
+                  <div style="display:flex;gap:6px;margin-bottom:6px;">
+                    <span class="tag tag-mint">纯稿件 · 中颗粒度</span>
+                  </div>
+                  <div class="title-md">年度述职核心答辩稿（背诵版）</div>
+                </div>
+                <span class="sub">1/1 章已就绪</span>
+              </div>
+              <div class="progress-bar"><i style="width:100%;"></i></div>
+              <div class="sub">由原文锚定拆出 5 道逻辑复述题 · 第 1 轮得分 82%</div>
+              <div style="display:flex;gap:8px;">
+                <button class="btn btn-sm btn-outline tap" data-go="round-report">看第 1 轮复盘</button>
+                <button class="btn btn-sm btn-primary tap" data-go="chapter-study">重错第 2 轮</button>
+              </div>
+            </div>
+          </div>
+          <div class="icp-footer">浙ICP备2026102405号-1</div>
+        </section>
+
+        <!-- 5. 学习集详情（章节目录树） -->
+        <section class="page" id="p-set-detail">
+          <div class="anno">学习集详情页（组件：ChapterOutlineTree + NutUI Collapse/Progress）：展示已解析章节（含分轮记录）和未解析目录骨架（按需点击拆题）</div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <button class="btn btn-sm btn-outline tap" data-go="sets">‹ 返回</button>
+            <div class="title-lg">C 语言精讲 · 章节目录</div>
+          </div>
+
+          <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <span class="sub">全书共 12 章 · 已解析 3 章 · 待解析 9 章</span>
+              <button class="btn btn-sm btn-outline tap" onclick="this.textContent='已加入后台逐章队列 (3/12)'">后台拆完剩余章节</button>
+            </div>
+
+            <div style="padding:12px;border-radius:14px;background:var(--bg-canvas);display:flex;justify-content:space-between;align-items:center;gap:10px;">
+              <div>
+                <div style="display:flex;gap:6px;align-items:center;margin-bottom:4px;">
+                  <span class="tag tag-mint">已就绪 · 6 题</span>
+                  <span class="tag tag-coral">重错 2 题</span>
+                </div>
+                <div style="font-weight:800;">第 1 章 数据类型与内存模型</div>
+                <div class="sub">已完成 2 轮 · 第 1 轮 66% → 第 2 轮 88%</div>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button class="btn btn-sm btn-outline tap" data-go="round-report">轮次存档</button>
+                <button class="btn btn-sm btn-primary tap" data-go="chapter-study">第 3 轮重练</button>
+              </div>
+            </div>
+
+            <div style="padding:12px;border-radius:14px;background:var(--bg-canvas);display:flex;justify-content:space-between;align-items:center;gap:10px;">
+              <div>
+                <div style="display:flex;gap:6px;align-items:center;margin-bottom:4px;">
+                  <span class="tag tag-brand">草稿进行中</span>
+                </div>
+                <div style="font-weight:800;">第 3 章 指针与内存管理</div>
+                <div class="sub">第 1 轮盲答已写 3/6 题</div>
+              </div>
+              <button class="btn btn-sm btn-primary tap" data-go="chapter-study">继续作答 →</button>
+            </div>
+
+            <div style="padding:12px;border-radius:14px;border:1px dashed var(--hairline);display:flex;justify-content:space-between;align-items:center;gap:10px;">
+              <div>
+                <div class="tag tag-soft" style="margin-bottom:4px;">目录骨架 · 待解析</div>
+                <div style="font-weight:700;color:var(--ink-600);">第 4 章 结构体与链表</div>
+                <div class="sub">秒级目录已就绪，点击后按选定颗粒度调用 AI 拆题</div>
+              </div>
+              <button class="btn btn-sm btn-outline tap" data-go="import">按需解析此章</button>
+            </div>
+          </div>
+          <div class="icp-footer">浙ICP备2026102405号-1</div>
+        </section>
+
+        <!-- 6. 导入与双栏解析预览页 -->
+        <section class="page" id="p-import">
+          <div class="anno">导入与预览页（组件：NutUI Uploader/Steps + ChapterOutlineTree + 双栏 MarkdownRenderer/RubricChecklist）：展示颗粒度调节 + 原文锚点对照，可切换示例步骤</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button class="btn btn-sm btn-outline tap" data-go="sets">‹ 返回</button>
+              <div class="title-lg">导入资料并确认解析</div>
+            </div>
+            <div class="nut-seg" id="import-step-seg">
+              <button data-istep="1" class="on">① 上传配置</button>
+              <button data-istep="2">② 勾选章节</button>
+              <button data-istep="3">③ 解析预览</button>
+            </div>
+          </div>
+
+          <!-- 导入 Step 1 -->
+          <div id="istep-1" class="grid-6-6">
+            <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+              <div class="title-md">上传学习材料（1 份或 2 份配对）</div>
+              <div style="border:2px dashed var(--brand-100);border-radius:16px;padding:18px;text-align:center;background:var(--brand-50);">
+                <div style="font-weight:800;color:var(--brand-700);">点击或拖拽上传 .md / .pdf / .docx / .txt</div>
+                <div class="sub" style="margin-top:4px;">单文件（纯文章/书籍）或双文件（资料 + 习题答案）均可 · ≤10MB</div>
+                <div style="margin-top:10px;display:flex;justify-content:center;gap:8px;">
+                  <span class="tag tag-mint">已选：述职讲义与表达训练.md (18KB)</span>
+                </div>
+              </div>
+
+              <div>
+                <div style="font-weight:700;margin-bottom:6px;">解析模式</div>
+                <div class="nut-seg" data-radio-group>
+                  <button class="on">自动识别</button>
+                  <button>忠实抽取自带题</button>
+                  <button>原文锚定拆解(背稿)</button>
+                </div>
+              </div>
+
+              <div>
+                <div style="font-weight:700;margin-bottom:6px;">拆题颗粒度（无自带题时生效）</div>
+                <div class="nut-seg" data-radio-group>
+                  <button>粗（整节逻辑 1~3 题）</button>
+                  <button class="on">中（默认·核心论点）</button>
+                  <button>细（逐段细节考点）</button>
+                </div>
+              </div>
+
+              <div>
+                <div style="font-weight:700;margin-bottom:6px;">解析要求 / 难度补充（可选）</div>
+                <input class="nut-input" value="侧重因果逻辑链，帮我训练用自己的话口述讲清楚" />
+              </div>
+
+              <button class="btn btn-primary tap" onclick="switchImportStep('2')">下一步：切分目录 / 解析预览 →</button>
+            </div>
+
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                <span class="title-md">标准配对格式参考（如自备题库）</span>
+                <button class="btn btn-sm btn-outline tap" onclick="this.textContent='已复制样例'">复制模板</button>
+              </div>
+              <div class="sub" style="margin-bottom:10px;">若文档自带以下题号与采分点格式，AI 严格零自编抽取：</div>
+              <pre style="background:var(--bg-canvas);padding:12px;border-radius:12px;font-size:12px;overflow:auto;line-height:1.6;"># 章节标题
+
+## 讲义正文
+（知识点内容...）
+
+## 简答题与采分点
+### 1. 为什么先盲答再看答案？
+**采分点：**
+- [2分] 被动重读产生“流畅度错觉”
+- [2分] 闭卷主动提取才能强化神经通路
+**参考答案：** ...</pre>
+            </div>
+          </div>
+
+          <!-- 导入 Step 2（多章目录筛选） -->
+          <div id="istep-2" class="card" style="display:none;flex-direction:column;gap:12px;">
+            <div class="title-md">已秒级切分整本书目录（本次仅解析勾选章节，其余保留目录骨架）</div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <label style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--brand-50);border-radius:12px;">
+                <span><input type="checkbox" checked /> <b>第 1 章 表达与逻辑基石</b>（约 2,400 字）</span>
+                <span class="tag tag-brand">立即精拆</span>
+              </label>
+              <label style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--bg-canvas);border-radius:12px;">
+                <span><input type="checkbox" /> 第 2 章 结论先行的结构化拆解（约 3,100 字）</span>
+                <span class="tag tag-soft">保留骨架</span>
+              </label>
+              <label style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--bg-canvas);border-radius:12px;">
+                <span><input type="checkbox" /> 第 3 章 反驳与边界论证（约 2,800 字）</span>
+                <span class="tag tag-soft">保留骨架</span>
+              </label>
+            </div>
+            <div style="display:flex;gap:10px;">
+              <button class="btn btn-primary tap" onclick="switchImportStep('3')">开始解析第 1 章并预览 →</button>
+              <button class="btn btn-outline tap" onclick="switchImportStep('1')">上一步</button>
+            </div>
+          </div>
+
+          <!-- 导入 Step 3（双栏解析预览确认） -->
+          <div id="istep-3" style="display:none;" class="grid-5-7">
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <span class="title-md">原文讲义（锚点高亮）</span>
+                <span class="tag tag-butter">原文依据</span>
+              </div>
+              <div class="md-box">
+                <h3>第 1 章 为什么需要输出式背题？</h3>
+                <p>很多学习者反复画重点、刷选择题，考场上合上书却依然组织不出完整回答。<mark>这是因为“再认”（在选项里认出正确答案）和“主动提取”（空白状态下按因果逻辑复述）调动的是完全不同的大脑路径。</mark></p>
+                <p><mark>通过把讲义拆成带有清晰采分点的简答题，并强制在盲答阶段隐藏原文和答案，才能真正暴露自己逻辑断裂的位置。</mark></p>
+              </div>
+            </div>
+
+            <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span class="title-md">AI 抽取结果预览（2 题 · 6 个采分点）</span>
+                <span class="tag tag-mint">颗粒度：中</span>
+              </div>
+              <div style="padding:12px;border-radius:14px;background:var(--bg-canvas);">
+                <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                  <b>第 1 题：为什么“能看懂书/刷对选择题”，合上书却还是讲不出来？</b>
+                  <button class="btn btn-sm btn-outline tap">编辑</button>
+                </div>
+                <div class="sub">采分点（按原文锚定）：</div>
+                <ul style="padding-left:18px;font-size:13px;margin:6px 0;color:var(--ink-700);">
+                  <li>[2分] 区分「再认」（选项识别）与「主动提取」（空白复述）</li>
+                  <li>[2分] 两者调动的大脑神经检索路径不同</li>
+                </ul>
+                <details style="font-size:12.5px;color:var(--ink-500);margin-top:6px;">
+                  <summary style="cursor:pointer;font-weight:700;">展开参考标准答案（做题时默认隐藏）</summary>
+                  <p style="margin-top:6px;color:var(--ink-700);">因为刷选择题依赖“再认”线索，而口述或简答需要无提示的“主动提取”，两者大脑提取路径不同，仅做输入无法建立主动组织语言的能力。</p>
+                </details>
+              </div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                <button class="btn btn-primary tap" data-go="chapter-study">✅ 确认入库，立即读讲义开练</button>
+                <button class="btn btn-outline tap" onclick="switchImportStep('1')">重新配置颗粒度</button>
+              </div>
+            </div>
+          </div>
+          <div class="icp-footer">浙ICP备2026102405号-1</div>
+        </section>
+
+        <!-- 7. 两段式防剧透工作台（读讲义 -> 整章盲答） -->
+        <section class="page" id="p-chapter-study">
+          <div class="anno">章节工作台（组件：NutUI Steps + MarkdownRenderer + DraftTextarea + 防剧透 Dialog）：两段式切换，整章盲答后统一交卷进 ARQ 批改</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button class="btn btn-sm btn-outline tap" data-go="sets">‹ 学习集</button>
+              <div class="title-md">《学习方法指南》· 第 1 章</div>
+            </div>
+            <span class="tag tag-brand" id="draft-badge">草稿已自动保存</span>
+          </div>
+
+          <div class="steps">
+            <div class="step on" id="st-step-1">① 读讲义（防剧透）</div>
+            <div class="step" id="st-step-2">② 整章闭卷盲答</div>
+            <div class="step" id="st-step-3">③ 批量批改对照</div>
+          </div>
+
+          <!-- 阶段 1：读讲义 -->
+          <div id="study-phase-1" style="display:flex;flex-direction:column;gap:14px;">
+            <div class="md-box">
+              <h3>为什么知行快刷采用「纯主观输出 + 采分点对照」？</h3>
+              <p><b>1. 打破“看懂了”的流畅度错觉：</b> 读书、背模板时如果只用眼睛看，大脑很容易把“熟悉感”误当成“掌握度”。只有合上材料从零开始组织语言，才能检验你是否真的理解了其中的因果逻辑。</p>
+              <p><b>2. 为什么以简答、背题而非选择题为主？</b> 真实面试、法考主观题或日常汇报，没有任何选项给你“蒙”。本工作台帮你把核心框架拆成若干逻辑简答题，强迫你把答案真正“讲出来”。</p>
+              <p><b>3. 为什么坚持按采分点对照 + 重错？</b> 大模型不会替你胡乱打感情分，而是严格对照标准答案的核心采分点逐条打勾；漏掉的或自己感觉讲不顺的题一键标为重错，进入全局 Anki 队列反复巩固。</p>
+            </div>
+            <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+              <div>
+                <div style="font-weight:800;">本节共 2 道简答题（答案与采分点已隐藏）</div>
+                <div class="sub">读完后切入闭卷盲答，作答期间将自动收起上方讲义</div>
+              </div>
+              <button class="btn btn-primary tap" onclick="enterBlindMode()">我读好了，开始闭卷盲答 →</button>
+            </div>
+          </div>
+
+          <!-- 阶段 2：整章闭卷盲答 -->
+          <div id="study-phase-2" style="display:none;flex-direction:column;gap:14px;">
+            <div class="card" style="background:var(--ink-900);color:#fff;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 16px;">
+              <div style="font-size:13px;"><b>🔒 闭卷盲答模式已开启</b> · 原讲义与标准答案均已隐藏防剧透</div>
+              <button class="btn btn-sm" style="background:rgba(255,255,255,0.16);color:#fff;" onclick="document.getElementById('peek-modal').classList.add('on')">偷看原讲义</button>
+            </div>
+
+            <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span class="tag tag-brand">第 1 / 2 题</span>
+                <span class="sub">满分 4 分（2 个采分点）</span>
+              </div>
+              <div class="title-md">为什么只看笔记和刷选择题会带来“假掌握”，而闭卷简答不会？</div>
+              <textarea class="nut-textarea" oninput="touchDraft()">因为看笔记和做选择题只是依赖线索做“再认”，容易产生熟悉错觉；闭卷简答必须从零主动提取并组织语言。</textarea>
+            </div>
+
+            <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span class="tag tag-brand">第 2 / 2 题</span>
+                <span class="sub">满分 4 分（2 个采分点）</span>
+              </div>
+              <div class="title-md">简述本工作台如何用「采分点 + 重错机制」替代传统刷题？</div>
+              <textarea class="nut-textarea" placeholder="按自己的逻辑把答案讲出来（输入后自动防抖保存草稿）..." oninput="touchDraft()">AI 会对照我给的标准答案采分点逐项打勾，帮我找出漏掉的逻辑。</textarea>
+            </div>
+
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+              <button class="btn btn-primary tap" id="btn-submit-round" onclick="simulateGrading()">整章全部答完，交卷批量批改 →</button>
+              <span class="sub" id="grading-progress"></span>
+            </div>
+          </div>
+          <div class="icp-footer">浙ICP备2026102405号-1</div>
+        </section>
+
+        <!-- 8. 分轮复盘与对照页 -->
+        <section class="page" id="p-round-report">
+          <div class="anno">分轮复盘页（组件：RubricChecklist + ErrorFlagToggle + NutUI Collapse）：纯采分点打勾，支持切换历史轮次与手动切换「标为重错」</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button class="btn btn-sm btn-outline tap" data-go="set-detail">‹ 章节目录</button>
+              <div class="title-lg">第 1 轮复盘对照</div>
+            </div>
+            <div class="nut-seg" data-radio-group>
+              <button class="on">第 1 轮（6/8分）</button>
+              <button data-go="chapter-study">开启第 2 轮重练 →</button>
+            </div>
+          </div>
+
+          <!-- 题目 1 复盘 -->
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <span class="tag tag-mint">第 1 题 · 4/4 分（已过关）</span>
+              <button class="btn btn-sm btn-outline tap" onclick="toggleErrorFlag(this)">☆ 标为重错（虽过但不够顺）</button>
+            </div>
+            <div class="title-md" style="margin-bottom:8px;">为什么只看笔记和刷选择题会带来“假掌握”？</div>
+            <div style="padding:10px 12px;border-radius:12px;background:var(--bg-canvas);font-size:13px;">
+              <b>我的作答：</b> 因为看笔记和做选择题只是依赖线索做“再认”，容易产生熟悉错觉；闭卷简答必须从零主动提取并组织语言。
+            </div>
+            <div class="rubric-list">
+              <div class="rubric-row full"><span class="r-icon">✓</span><div><b>[2分] 命中：</b> 区分“再认”（依赖线索）与“主动提取”</div></div>
+              <div class="rubric-row full"><span class="r-icon">✓</span><div><b>[2分] 命中：</b> 指出反复阅读产生“熟悉/流畅错觉”</div></div>
+            </div>
+            <details style="margin-top:10px;font-size:13px;">
+              <summary style="cursor:pointer;font-weight:700;color:var(--brand-700);">展开标准答案与原文讲义片段</summary>
+              <div style="margin-top:8px;padding:10px;background:var(--surface-soft);border-radius:10px;">
+                <b>标准答案：</b> 看笔记与选择题属于依赖提示的“再认”，容易制造熟悉感错觉；闭卷简答属于无提示“主动提取”，才能暴露真实的逻辑断点。
+              </div>
+            </details>
+          </div>
+
+          <!-- 题目 2 复盘（自动标重错） -->
+          <div class="card" style="border:1.5px solid rgba(255,107,74,0.35);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <span class="tag tag-coral">第 2 题 · 2/4 分（自动标重错 · 已入 Anki）</span>
+              <button class="btn btn-sm btn-danger-soft tap" onclick="toggleErrorFlag(this)">★ 已标重错</button>
+            </div>
+            <div class="title-md" style="margin-bottom:8px;">简述本工作台如何用「采分点 + 重错机制」替代传统刷题？</div>
+            <div style="padding:10px 12px;border-radius:12px;background:var(--bg-canvas);font-size:13px;">
+              <b>我的作答：</b> AI 会对照我给的标准答案采分点逐项打勾，帮我找出漏掉的逻辑。
+            </div>
+            <div class="rubric-list">
+              <div class="rubric-row full"><span class="r-icon">✓</span><div><b>[2分] 命中：</b> 严格按标准答案采分点逐条打勾核验</div></div>
+              <div class="rubric-row missed"><span class="r-icon">✗</span><div><b>[2分] 遗漏：</b> 未提及「自动+手动双触发标重错，并进入全局 Anki 间隔复习队列」</div></div>
+            </div>
+          </div>
+          <div class="icp-footer">浙ICP备2026102405号-1</div>
+        </section>
+
+        <!-- 9. Anki 全局单题混刷沉浸页 -->
+        <section class="page" id="p-anki-review">
+          <div class="anno">Anki 全局混刷页：跨学习集单题抽背，顶部带《学习集·章节》来源标，批改后展开原讲义与 SM-2 间隔按钮</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <button class="btn btn-sm btn-outline tap" data-go="today">‹ 退出复习</button>
+            <span class="tag tag-butter">Anki 队列 · 第 1 / 4 题</span>
+          </div>
+
+          <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <span class="tag tag-sky">来源：《C 语言精讲》· 第 1 章</span>
+              <span class="tag tag-soft">当前间隔：3 天 · 已复习 1 次</span>
+            </div>
+            <div class="title-lg">为什么在函数内返回局部变量的指针会导致未定义行为？</div>
+            <textarea class="nut-textarea" id="anki-input" placeholder="先不看答案，用自己的逻辑直接作答..."></textarea>
+            <button class="btn btn-primary tap" id="anki-check-btn" onclick="document.getElementById('anki-result').style.display='block'">提交单题批改 & 核对标答</button>
+
+            <div id="anki-result" style="display:none;border-top:1px solid var(--hairline);padding-top:12px;">
+              <div class="rubric-list">
+                <div class="rubric-row full"><span class="r-icon">✓</span><div><b>[2分] 命中：</b> 局部变量存储在栈区</div></div>
+                <div class="rubric-row missed"><span class="r-icon">✗</span><div><b>[2分] 遗漏：</b> 函数返回后栈帧销毁，指针变为悬空/野指针</div></div>
+              </div>
+              <div style="margin-top:10px;padding:10px;border-radius:10px;background:var(--surface-soft);font-size:13px;">
+                <b>原讲义片段：</b> 函数执行结束弹出栈帧后，原有内存地址不再受保护，随时可能被后续调用覆写。
+              </div>
+              <div style="margin-top:12px;font-weight:700;font-size:13px;">选择本次间隔推进（SM-2）：</div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px;">
+                <button class="btn btn-sm btn-danger-soft tap" data-go="today">忘了重来 (1天)</button>
+                <button class="btn btn-sm btn-outline tap" data-go="today">模糊 (3天)</button>
+                <button class="btn btn-sm btn-primary tap" data-go="today">清晰讲出 (7天)</button>
+              </div>
+            </div>
+          </div>
+          <div class="icp-footer">浙ICP备2026102405号-1</div>
+        </section>
+
+        <!-- 10. Tab 3：我的 -->
+        <section class="page" id="p-profile">
+          <div class="anno">Tab 3 我的：个人资料 + 全局重错池分布 + 默认颗粒度偏好 + 未来可扩展 AI 模型配置占位</div>
+          <div class="grid-5-7">
+            <div class="card">
+              <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+                <div style="width:52px;height:52px;border-radius:999px;background:var(--grad-brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px;">学</div>
+                <div>
+                  <div class="title-md">study@example.com</div>
+                  <div class="sub">连续输出复习 5 天</div>
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;">
+                <div style="padding:10px;border-radius:12px;background:var(--bg-canvas);"><div class="title-lg">4</div><div class="sub">待复习题</div></div>
+                <div style="padding:10px;border-radius:12px;background:var(--bg-canvas);"><div class="title-lg">12</div><div class="sub">已毕业</div></div>
+                <div style="padding:10px;border-radius:12px;background:var(--bg-canvas);"><div class="title-lg">3</div><div class="sub">学习集</div></div>
+              </div>
+            </div>
+
+            <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+              <div class="title-md">工作台偏好与接口预留</div>
+              <div>
+                <div style="font-weight:700;margin-bottom:6px;">默认拆题颗粒度（上传纯文章时生效）</div>
+                <div class="nut-seg" data-radio-group>
+                  <button>粗</button>
+                  <button class="on">中（推荐）</button>
+                  <button>细</button>
+                </div>
+              </div>
+              <div style="padding:12px;border-radius:12px;background:var(--bg-canvas);display:flex;justify-content:space-between;align-items:center;">
+                <div>
+                  <div style="font-weight:700;">AI 模型接口适配（预留）</div>
+                  <div class="sub">已采用 Provider 无关 JSON 契约，后续支持按账号切换外部 AI</div>
+                </div>
+                <span class="tag tag-soft">即将开放</span>
+              </div>
+              <button class="btn btn-danger-soft tap" data-go="login">退出登录</button>
+            </div>
+          </div>
+          <div class="icp-footer">浙ICP备2026102405号-1</div>
+        </section>
+      </main>
+    </div>
+
+    <!-- <1100px 底部 FloatingDock（3 Tab：今日 / 学习集 / 我的） -->
+    <div class="dock-wrap" id="dock-wrap">
+      <nav class="dock" aria-label="底部导航">
+        <button class="on tap" data-tab="today"><span>☀</span><span>今日</span></button>
+        <button class="tap" data-tab="sets"><span>📚</span><span>学习集</span></button>
+        <button class="tap" data-tab="profile"><span>👤</span><span>我的</span></button>
+      </nav>
+    </div>
+
+    <!-- 防剧透确认弹窗 -->
+    <div class="modal-mask" id="peek-modal" role="dialog" aria-modal="true">
+      <div class="modal-box">
+        <div class="title-md" style="margin-bottom:6px;">确定现在偷看原讲义？</div>
+        <div class="sub" style="margin-bottom:16px;">盲答期间偷看讲义会打断主动提取记忆。建议先凭印象写出关键词，交卷批改后再对照全文。</div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button class="btn btn-sm btn-outline tap" onclick="document.getElementById('peek-modal').classList.remove('on')">继续盲答</button>
+          <button class="btn btn-sm btn-dark tap" onclick="document.getElementById('peek-modal').classList.remove('on');backToHandout()">返回讲义</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const isApp = new URLSearchParams(location.search).get('app') === '1';
+    if (!isApp) {
+      // 查看器宿主模式：控制 iframe 宽度与注释显示
+      const frame = document.getElementById('proto-frame');
+      const wrap = document.getElementById('frame-wrap');
+      frame.src = location.pathname + '?app=1';
+
+      document.getElementById('vp-seg').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-w]');
+        if (!btn) return;
+        document.querySelectorAll('#vp-seg button').forEach((b) => b.classList.remove('on'));
+        btn.classList.add('on');
+        const w = Number(btn.dataset.w);
+        wrap.style.width = w >= 1440 ? 'min(100%, 1462px)' : (w + 22) + 'px';
+      });
+
+      document.getElementById('btn-notes').addEventListener('click', (e) => {
+        const on = e.currentTarget.classList.toggle('on');
+        if (frame.contentDocument) {
+          frame.contentDocument.documentElement.classList.toggle('notes', on);
+        }
+      });
+    } else {
+      // iframe 内交互逻辑
+      document.body.classList.add('app-mode');
+      const TAB_PAGES = new Set(['today', 'sets', 'profile']);
+      const NO_NAV_PAGES = new Set(['landing', 'login', 'anki-review']);
+
+      function goPage(id) {
+        document.querySelectorAll('.page').forEach((p) => p.classList.toggle('on', p.id === 'p-' + id));
+        document.querySelectorAll('#proto-nav button').forEach((b) => b.classList.toggle('on', b.dataset.go === id));
+        const hasNav = !NO_NAV_PAGES.has(id);
+        document.getElementById('app-shell').classList.toggle('has-nav', hasNav);
+        document.getElementById('dock-wrap').style.display = hasNav ? '' : 'none';
+        document.getElementById('main-wrap').classList.toggle('no-nav', !hasNav);
+        const activeTab = TAB_PAGES.has(id) ? id : (id === 'anki-review' ? 'today' : 'sets');
+        document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === activeTab));
+        window.scrollTo(0, 0);
+      }
+
+      document.addEventListener('click', (e) => {
+        const go = e.target.closest('[data-go]');
+        if (go) { goPage(go.dataset.go); return; }
+        const tab = e.target.closest('[data-tab]');
+        if (tab) { goPage(tab.dataset.tab); return; }
+        const segBtn = e.target.closest('[data-radio-group] button');
+        if (segBtn) {
+          segBtn.parentElement.querySelectorAll('button').forEach((b) => b.classList.remove('on'));
+          segBtn.classList.add('on');
+        }
+      });
+
+      document.getElementById('toggle-due-empty').addEventListener('click', () => {
+        const due = document.getElementById('anki-due-card');
+        const empty = document.getElementById('anki-empty-card');
+        const showEmpty = due.style.display !== 'none';
+        due.style.display = showEmpty ? 'none' : 'flex';
+        empty.style.display = showEmpty ? 'block' : 'none';
+      });
+
+      window.switchImportStep = function (n) {
+        ['1', '2', '3'].forEach((k) => {
+          document.getElementById('istep-' + k).style.display = k === n ? (k === '2' ? 'flex' : 'grid') : 'none';
+        });
+        document.querySelectorAll('#import-step-seg button').forEach((b) => b.classList.toggle('on', b.dataset.istep === n));
+      };
+      document.getElementById('import-step-seg').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-istep]');
+        if (btn) window.switchImportStep(btn.dataset.istep);
+      });
+
+      window.enterBlindMode = function () {
+        document.getElementById('study-phase-1').style.display = 'none';
+        document.getElementById('study-phase-2').style.display = 'flex';
+        document.getElementById('st-step-1').className = 'step done';
+        document.getElementById('st-step-2').className = 'step on';
+      };
+      window.backToHandout = function () {
+        document.getElementById('study-phase-1').style.display = 'flex';
+        document.getElementById('study-phase-2').style.display = 'none';
+        document.getElementById('st-step-1').className = 'step on';
+        document.getElementById('st-step-2').className = 'step';
+      };
+      window.touchDraft = function () {
+        document.getElementById('draft-badge').textContent = '草稿已自动保存 · 刚刚';
+      };
+      window.simulateGrading = function () {
+        const btn = document.getElementById('btn-submit-round');
+        const msg = document.getElementById('grading-progress');
+        btn.disabled = true;
+        msg.textContent = 'ARQ 批改中：第 1/2 题...';
+        setTimeout(() => { msg.textContent = 'ARQ 批改中：第 2/2 题...'; }, 450);
+        setTimeout(() => {
+          btn.disabled = false;
+          msg.textContent = '';
+          goPage('round-report');
+        }, 900);
+      };
+      window.toggleErrorFlag = function (btn) {
+        const flagged = btn.classList.toggle('btn-danger-soft');
+        btn.classList.toggle('btn-outline', !flagged);
+        btn.textContent = flagged ? '★ 已标重错' : '☆ 标为重错（虽过但不够顺）';
+      };
+    }
+  </script>
+</body>
+</html>
