@@ -15,12 +15,11 @@ from app.models.study import (
     DraftRequest,
     ExtractRequest,
     FlagRequest,
-    GranularityUpdateRequest,
+    PreferencesUpdateRequest,
     PreviewConfirmRequest,
     ReviewSettleRequest,
     StartRoundRequest,
 )
-from app.repositories import study_repository
 from app.services import study_service
 
 router = APIRouter(prefix="/study", tags=["study"])
@@ -204,10 +203,13 @@ async def review_summary(user_id: int = Depends(get_current_user)):
 
 @router.get("/preferences", response_model=ApiResponse)
 async def get_preferences(user_id: int = Depends(get_current_user)):
-    return _ok({"default_granularity": await study_repository.get_default_granularity(user_id)})
+    return _ok(await study_service.get_preferences(user_id))
 
 
 @router.put("/preferences", response_model=ApiResponse)
-async def put_preferences(req: GranularityUpdateRequest, user_id: int = Depends(get_current_user)):
-    await study_repository.set_default_granularity(user_id, req.default_granularity)
-    return _ok({"default_granularity": req.default_granularity})
+async def put_preferences(req: PreferencesUpdateRequest, user_id: int = Depends(get_current_user)):
+    return _ok(
+        await study_service.update_preferences(
+            user_id, req.default_granularity, req.review_reminder_enabled
+        )
+    )

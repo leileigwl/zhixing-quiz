@@ -126,5 +126,6 @@ class ReviewSettleRequest(BaseModel):
     rating: Optional[ReviewRating] = None
 
 
-class GranularityUpdateRequest(BaseModel):
-    default_granularity: Granularity
+class PreferencesUpdateRequest(BaseModel):
+    default_granularity: Optional[Granularity] = None
+    review_reminder_enabled: Optional[bool] = None

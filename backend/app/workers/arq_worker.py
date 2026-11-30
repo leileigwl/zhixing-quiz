@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 import structlog
 from arq import cron
@@ -132,6 +133,13 @@ async def job_study_grade(ctx: dict, task_id: str, user_id: int, round_id: str) 
     return True
 
 
+async def cron_study_review_reminders(ctx: dict) -> int:
+    """V4.0：每天 08:00（Asia/Shanghai）给开启提醒的用户发一封复习提醒。"""
+    from app.services import study_service
+
+    return await study_service.send_due_reminders()
+
+
 class WorkerSettings:
     functions = [
         job_generate_quiz,
@@ -144,10 +152,13 @@ class WorkerSettings:
     ]
     cron_jobs = [
         cron(cron_sweep_due_reviews, minute=0, second=0, run_at_startup=False),
+        # 容器 TZ=Asia/Shanghai（Dockerfile），arq cron 按本地时间触发
+        cron(cron_study_review_reminders, hour=8, minute=0, second=0, run_at_startup=False),
     ]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
+    timezone = ZoneInfo("Asia/Shanghai")
     max_jobs = 10
     job_timeout = 300
     keep_result = 300

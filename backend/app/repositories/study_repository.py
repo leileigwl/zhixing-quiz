@@ -636,6 +636,66 @@ async def get_task(user_id: int, task_id: str) -> Optional[dict]:
 # ------------------------------------------------------------------ user prefs
 
 
+async def get_preferences(user_id: int) -> dict:
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT default_granularity, review_reminder_enabled FROM users WHERE id = %s", (user_id,)
+        )
+        row = await cur.fetchone() or {}
+    return {
+        "default_granularity": row.get("default_granularity") or "medium",
+        "review_reminder_enabled": bool(row.get("review_reminder_enabled")),
+    }
+
+
+async def set_review_reminder(user_id: int, enabled: bool) -> None:
+    async with _cursor() as cur:
+        await cur.execute(
+            "UPDATE users SET review_reminder_enabled = %s WHERE id = %s", (int(enabled), user_id)
+        )
+
+
+async def list_reminder_candidates(now: datetime, today) -> list[dict]:
+    """开启提醒、有邮箱、今天还没提醒过、且有到期卡的用户（含到期数与来源学习集）。"""
+    async with _cursor() as cur:
+        await cur.execute(
+            """
+            SELECT u.id AS user_id, u.email, COUNT(*) AS due_count,
+                   GROUP_CONCAT(DISTINCT s.title ORDER BY s.title SEPARATOR '\n') AS sources
+            FROM users u
+            JOIN study_review_cards r ON r.user_id = u.id
+            JOIN study_questions q ON q.question_uid = r.question_uid AND q.status = 'active'
+            JOIN learning_sets s ON s.set_id = r.set_id
+            WHERE u.review_reminder_enabled = 1 AND u.email IS NOT NULL AND u.email <> ''
+              AND (u.last_review_reminder_date IS NULL OR u.last_review_reminder_date < %s)
+              AND r.status = 'active' AND r.next_review_at <= %s
+            GROUP BY u.id, u.email
+            """,
+            (today, now),
+        )
+        return list(await cur.fetchall())
+
+
+async def claim_reminder_day(user_id: int, today) -> bool:
+    """原子占位：同一用户同一天只提醒一次（多 worker 并发安全）。"""
+    async with _cursor() as cur:
+        await cur.execute(
+            "UPDATE users SET last_review_reminder_date = %s WHERE id = %s "
+            "AND (last_review_reminder_date IS NULL OR last_review_reminder_date < %s)",
+            (today, user_id, today),
+        )
+        return cur.rowcount == 1
+
+
+async def list_chapter_ids(user_id: int, set_id: str) -> list[str]:
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT chapter_id FROM learning_chapters WHERE set_id = %s AND user_id = %s",
+            (set_id, user_id),
+        )
+        return [r["chapter_id"] for r in await cur.fetchall()]
+
+
 async def get_default_granularity(user_id: int) -> str:
     async with _cursor() as cur:
         await cur.execute("SELECT default_granularity FROM users WHERE id = %s", (user_id,))

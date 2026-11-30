@@ -17,7 +17,7 @@ from app.core.exceptions import (
     ResourceNotFoundError,
     ServiceUnavailableError,
 )
-from app.core.redis_client import get_arq_pool
+from app.core.redis_client import cache_delete, cache_get_json, cache_set_json, get_arq_pool
 from app.llm import study_llm
 from app.models.study import (
     ExtractedQuestion,
@@ -41,8 +41,18 @@ from app.services.document_loader_service import SUPPORTED_FILE_TYPES, load_full
 logger = structlog.get_logger()
 
 DEFAULT_PRESELECT_CHAPTERS = 2
+CHAPTER_CACHE_TTL = 3600
 MAX_CHAPTERS_PER_SET = 300
 _background: set[asyncio.Task] = set()
+
+
+def chapter_cache_key(chapter_id: str) -> str:
+    return f"zx:v4:chapter:{chapter_id}"
+
+
+async def invalidate_chapter_cache(*chapter_ids: str) -> None:
+    for chapter_id in chapter_ids:
+        await cache_delete(chapter_cache_key(chapter_id))
 
 
 def _uid(prefix: str) -> str:
@@ -262,6 +272,7 @@ async def start_extract(
         raise ResourceNotFoundError("章节不存在")
     if not await repo.claim_chapter_for_extract(chapter_id, user_id):
         raise KnowledgeBaseError("该章节正在解析或已确认入库")
+    await invalidate_chapter_cache(chapter_id)
     granularity = granularity or await repo.get_default_granularity(user_id)
     task_id = _uid("task")
     await repo.create_task(task_id, user_id, "extract_chapter", chapter_id, 1)
@@ -312,6 +323,7 @@ async def run_extract_job(
         await repo.update_chapter_extract_state(
             chapter_id, "preview", mode=mode, granularity=granularity, prompt=requirements[:500] or None,
         )
+        await invalidate_chapter_cache(chapter_id)
         await repo.update_task(task_id, status="completed", done=1,
                                message=f"已解析出 {len(questions)} 道题，等待确认")
     except Exception as exc:  # 任务失败要落库，不能让章节卡在 extracting
@@ -319,6 +331,7 @@ async def run_extract_job(
                                                 ResourceNotFoundError)) else "解析失败，请稍后重试"
         logger.warning("study_extract_failed", chapter_id=chapter_id, error=str(exc))
         await repo.update_chapter_extract_state(chapter_id, "failed", error=message[:500])
+        await invalidate_chapter_cache(chapter_id)
         await repo.update_task(task_id, status="failed", message="解析失败", error=message)
 
 
@@ -373,6 +386,7 @@ async def confirm_preview(
         chapter_id=chapter_id, set_id=chapter["set_id"], user_id=user_id, status="active",
         questions=rows, keep_uids=keep,
     )
+    await invalidate_chapter_cache(chapter_id)
     return {"chapter_id": chapter_id, "extract_status": "ready", "question_count": len(rows)}
 
 
@@ -400,6 +414,8 @@ async def get_set_detail(user_id: int, set_id: str) -> dict:
 
 
 async def delete_set(user_id: int, set_id: str) -> None:
+    chapter_ids = await repo.list_chapter_ids(user_id, set_id)
+    await invalidate_chapter_cache(*chapter_ids)
     if not await repo.delete_set(user_id, set_id):
         raise ResourceNotFoundError("学习集不存在")
 
@@ -416,7 +432,13 @@ def chapter_etag(chapter: dict) -> str:
 
 
 async def get_chapter_for_study(user_id: int, chapter_id: str) -> tuple[dict, str]:
-    """阶段①读讲义：只返回讲义与题干骨架，绝不返回标准答案 / 采分点。"""
+    """阶段①读讲义：只返回讲义与题干骨架，绝不返回标准答案 / 采分点。
+
+    Redis 缓存（带 user_id 校验与 ETag），任何解析 / 确认 / 删除都会主动失效。
+    """
+    cached = await cache_get_json(chapter_cache_key(chapter_id))
+    if isinstance(cached, dict) and cached.get("user_id") == user_id and cached.get("etag"):
+        return cached["body"], cached["etag"]
     chapter = await _require_chapter(user_id, chapter_id)
     questions = (
         await repo.list_questions(user_id, chapter_id) if chapter["extract_status"] == "ready" else []
@@ -435,7 +457,12 @@ async def get_chapter_for_study(user_id: int, chapter_id: str) -> tuple[dict, st
             for q in questions
         ],
     }
-    return body, chapter_etag(chapter)
+    etag = chapter_etag(chapter)
+    await cache_set_json(
+        chapter_cache_key(chapter_id), {"user_id": user_id, "etag": etag, "body": body},
+        ttl_seconds=CHAPTER_CACHE_TTL,
+    )
+    return body, etag
 
 
 def _full_question(q: dict) -> dict:
@@ -739,3 +766,42 @@ async def get_task(user_id: int, task_id: str) -> dict:
     if task is None:
         raise ResourceNotFoundError("任务不存在")
     return task
+
+
+# ------------------------------------------------------------------ 偏好 / 复习提醒
+
+
+async def get_preferences(user_id: int) -> dict:
+    return await repo.get_preferences(user_id)
+
+
+async def update_preferences(
+    user_id: int, granularity: Optional[str], reminder: Optional[bool]
+) -> dict:
+    if granularity is not None:
+        await repo.set_default_granularity(user_id, granularity)
+    if reminder is not None:
+        await repo.set_review_reminder(user_id, reminder)
+    return await repo.get_preferences(user_id)
+
+
+async def send_due_reminders(now: Optional[datetime] = None) -> int:
+    """每日复习提醒（cron）：每人每天最多一封，只发数量与来源学习集。"""
+    from zoneinfo import ZoneInfo
+
+    from app.services import mail_service
+
+    now = now or datetime.now(ZoneInfo("Asia/Shanghai")).replace(tzinfo=None, microsecond=0)
+    today = now.date()
+    settings = get_settings()
+    sent = 0
+    for row in await repo.list_reminder_candidates(now, today):
+        if not await repo.claim_reminder_day(row["user_id"], today):
+            continue
+        sources = [t for t in (row.get("sources") or "").split("\n") if t]
+        if await mail_service.send_review_digest(
+            settings, row["email"], int(row["due_count"]), sources
+        ):
+            sent += 1
+    logger.info("study_review_reminders_done", sent=sent)
+    return sent

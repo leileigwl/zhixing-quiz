@@ -282,8 +282,39 @@ async def test_dedup_and_preferences(mysql_pool):
                 await cur.execute("SELECT COUNT(*) FROM uploaded_files")
                 assert (await cur.fetchone())[0] == 1
         r = await c.put("/api/v1/study/preferences", headers=_headers(), json={"default_granularity": "fine"})
-        assert r.json()["data"]["default_granularity"] == "fine"
+        assert r.json()["data"] == {"default_granularity": "fine", "review_reminder_enabled": False}
         assert (await c.get("/api/v1/study/preferences", headers=_headers())).json()["data"]["default_granularity"] == "fine"
         bad = await c.post("/api/v1/study/sets/import", headers=_headers(),
                            files={"material": ("a.xlsx", b"x", "application/octet-stream")})
         assert bad.status_code == 400
+
+
+async def test_review_reminder_once_per_day(mysql_pool, monkeypatch):
+    from datetime import datetime
+
+    from app.services import mail_service
+
+    sent = []
+
+    async def fake_send(settings, to, due, sources):
+        sent.append((to, due, sources))
+        return True
+
+    monkeypatch.setattr(mail_service, "send_review_digest", fake_send)
+    async with await _client() as c:
+        await c.get("/api/v1/study/sets", headers=_headers())  # 预置指南
+        r = await c.put("/api/v1/study/preferences", headers=_headers(), json={"review_reminder_enabled": True})
+        assert r.json()["data"] == {"default_granularity": "medium", "review_reminder_enabled": True}
+        sets = (await c.get("/api/v1/study/sets", headers=_headers())).json()["data"]["items"]
+        detail = (await c.get(f"/api/v1/study/sets/{sets[0]['set_id']}", headers=_headers())).json()["data"]
+        ch = detail["chapters"][0]["chapter_id"]
+        rd = (await c.post(f"/api/v1/study/chapters/{ch}/rounds", headers=_headers(), json={})).json()["data"]
+        await c.post(f"/api/v1/study/rounds/{rd['round_id']}/submit", headers=_headers(), json={"answers": {}})
+        await _drain()
+    async with mysql_pool.acquire() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute("UPDATE study_review_cards SET next_review_at = NOW() - INTERVAL 1 HOUR")
+    now = datetime.now().replace(microsecond=0)
+    assert await study_service.send_due_reminders(now) == 1
+    assert sent[0][0] == "a@x.com" and sent[0][1] == 2 and "学习方法指南" in sent[0][2][0]
+    assert await study_service.send_due_reminders(now) == 0  # 同一天不重复
