@@ -1,5 +1,6 @@
 import { View, Text } from '@tarojs/components'
 import Taro from '@tarojs/taro'
+import { DockIndicator, noteDockSwitch } from '../motion'
 import './index.scss'
 
 /** V4.0 收敛为 3 Tab：今日 / 学习集 / 我的 */
@@ -52,13 +53,17 @@ export default function FloatingDock({ activeKey, onSwitch }: FloatingDockProps)
       return
     }
     if (item.key === activeKey) return
+    noteDockSwitch(
+      DOCK_TABS.findIndex((t) => t.key === activeKey),
+      DOCK_TABS.findIndex((t) => t.key === item.key),
+    )
     Taro.switchTab({ url: item.url })
   }
 
   return (
     <View className='zx-dock-wrap'>
       <View className='zx-dock-pill'>
-        {DOCK_TABS.map((item) => {
+        {DOCK_TABS.map((item, index) => {
           const isActive = item.key === activeKey
           return (
             <View
@@ -67,6 +72,7 @@ export default function FloatingDock({ activeKey, onSwitch }: FloatingDockProps)
               onClick={() => handleTap(item)}
               aria-label={item.label}
             >
+              {isActive ? <DockIndicator activeIndex={index} /> : null}
               <DockGlyph kind={item.key} active={isActive} />
               <Text className='zx-dock-sr'>{item.label}</Text>
             </View>

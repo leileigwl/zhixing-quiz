@@ -1,6 +1,7 @@
 import { PropsWithChildren, useEffect } from 'react'
 import { ensureLogin, getToken, redirectToLogin, usesEmailLoginPage } from './services/api'
 import { applyInitialLoginRoute } from './services/authGuard'
+import { MotionRoot } from './components/motion'
 import '@nutui/nutui-react-taro/dist/style.css'
 import './app.scss'
 
@@ -18,7 +19,8 @@ function App({ children }: PropsWithChildren) {
     })
   }, [])
 
-  return children
+  // V4.2：动效根（H5 = motion LazyMotion + 跟随系统减少动态；小程序 = 原样渲染）
+  return <MotionRoot>{children}</MotionRoot>
 }
 
 export default App

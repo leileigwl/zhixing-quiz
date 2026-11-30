@@ -27,6 +27,9 @@ import MarkdownView from '../../components/workbench/MarkdownView'
 import IcpFooter from '../../components/IcpFooter'
 import InlineText from '../../components/workbench/InlineText'
 import Crumbs from '../../components/workbench/Crumbs'
+import { usePageEnter } from '../../components/motion'
+import { PageSkeleton } from '../../components/Skeleton'
+import { useSubmitLock } from '../../hooks/useSubmitLock'
 
 type Stage = 'read' | 'answer'
 
@@ -42,6 +45,8 @@ export default function ChapterStudyPage() {
   const [peek, setPeek] = useState(false)
   const [busy, setBusy] = useState('')
   const syncer = useRef<DraftSyncer | null>(null)
+  const rootRef = usePageEnter<HTMLDivElement>(chapter !== null)
+  const lock = useSubmitLock()
 
   const load = useCallback(async () => {
     await waitForLogin()
@@ -168,14 +173,14 @@ export default function ChapterStudyPage() {
 
   if (!chapter) {
     return (
-      <View className='zx-rpage wb-page'>
-        <Text className='wb-sub'>加载中…</Text>
+      <View ref={rootRef} className='zx-rpage wb-page'>
+        <PageSkeleton variant='chapter' />
       </View>
     )
   }
 
   return (
-    <View className='zx-rpage wb-page'>
+    <View ref={rootRef} className='zx-rpage wb-page'>
       <Crumbs
         items={[
           { label: '学习集', url: studyUrl.sets(), tab: true },
@@ -267,11 +272,23 @@ export default function ChapterStudyPage() {
 
       <View className='wb-sticky-bar'>
         {stage === 'read' ? (
-          <View className={`wb-btn is-block ${busy ? 'is-disabled' : ''}`} onClick={() => void enterAnswer(completed.length ? mode : 'full')}>
+          <View
+            className={`wb-btn is-block ${busy ? 'is-disabled is-loading' : ''}`}
+            aria-busy={!!busy}
+            onClick={() => {
+              if (!busy) void lock(() => enterAnswer(completed.length ? mode : 'full'))
+            }}
+          >
             <Text>{busy || '我已读完，开始闭卷盲答'}</Text>
           </View>
         ) : (
-          <View className={`wb-btn is-block ${busy ? 'is-disabled' : ''}`} onClick={() => void onSubmit()}>
+          <View
+            className={`wb-btn is-block ${busy ? 'is-disabled is-loading' : ''}`}
+            aria-busy={!!busy}
+            onClick={() => {
+              if (!busy) void lock(onSubmit)
+            }}
+          >
             <Text>{busy || '整章交卷批改'}</Text>
           </View>
         )}

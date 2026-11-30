@@ -186,12 +186,13 @@ for (const size of SIZES) {
       const bars = sets.locator('.wb-set-progress-track')
       await expect(bars.first()).toHaveAttribute('aria-label', '已练 1/2 章')
       await expect(bars.first()).toHaveAttribute('role', 'progressbar')
-      await expect(sets.locator('.wb-set-progress-fill').first()).toHaveAttribute('style', /width: 50%/)
+      await expect(sets.locator('.wb-set-progress-fill').first()).toHaveAttribute('style', /scaleX\(0\.5\)/)
       const colors = await sets.locator('.wb-set-progress-fill').first().evaluate((el) => ({
         fill: getComputedStyle(el).backgroundColor,
         track: getComputedStyle(el.parentElement!).backgroundColor,
         height: el.parentElement!.getBoundingClientRect().height,
       }))
+      // V4.2：填充宽度恒 100%、以 scaleX 表示进度（只动 transform）
       // 雾天蓝 sky-500 填充 + sky-50 轨道（不再是黑曜石 #18191e 的粗黑条）
       expect(colors.fill).toBe('rgb(79, 148, 196)')
       expect(colors.track).toBe('rgb(203, 229, 245)')

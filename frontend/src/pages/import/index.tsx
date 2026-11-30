@@ -11,6 +11,7 @@ import { IMPORT_GUIDE_STEPS, guideReducer, hasSeenGuide, markGuideSeen } from '.
 import { SAMPLE_TITLE, buildSampleFiles, sampleCharCount } from '../../services/onboarding/sampleMaterial'
 import type { ExtractMode, Granularity } from '../../services/study/types'
 import IcpFooter from '../../components/IcpFooter'
+import { usePageEnter } from '../../components/motion'
 import LineIcon from '../../components/LineIcon'
 import UploadFlow from '../../components/UploadFlow'
 import CoachMarks from '../../components/CoachMarks'
@@ -44,6 +45,7 @@ interface FileError {
  * V4.1：顶部流程图、首次进入的分步引导（可跳过 / 重看）、文件类型与大小提示、一键示例资料、友好报错。
  */
 export default function ImportPage() {
+  const rootRef = usePageEnter<HTMLDivElement>()
   const [material, setMaterial] = useState<File | null>(null)
   const [answer, setAnswer] = useState<File | null>(null)
   const [title, setTitle] = useState('')
@@ -173,7 +175,7 @@ export default function ImportPage() {
   )
 
   return (
-    <View className='zx-rpage wb-page'>
+    <View ref={rootRef} className='zx-rpage wb-page'>
       <Crumbs items={[tabParentCrumb()]} />
       <View className='wb-head'>
         <View className='wb-col'>
@@ -217,7 +219,7 @@ export default function ImportPage() {
                   {`用《水的三态变化》试一试：约 ${Math.round(sampleCharCount() / 10) * 10} 字，附配套答案，不耗 AI 次数。`}
                 </Text>
               </View>
-              <View className={`wb-btn im-sample-btn ${progress ? 'is-disabled' : ''}`} onClick={() => void trySample()}>
+              <View className={`wb-btn im-sample-btn ${progress ? 'is-disabled is-loading' : ''}`} onClick={() => void trySample()}>
                 <Text>用示例资料试一试</Text>
               </View>
             </View>
@@ -303,7 +305,8 @@ export default function ImportPage() {
               {progress ? <Text className='wb-sub im-progress'>{progress}</Text> : null}
               <View
                 id='guide-start'
-                className={`wb-btn is-block ${!material || progress ? 'is-dim' : ''} ${progress ? 'is-disabled' : ''}`}
+                className={`wb-btn is-block ${!material || progress ? 'is-dim' : ''} ${progress ? 'is-disabled is-loading' : ''}`}
+                aria-busy={!!progress}
                 style={{ marginTop: '20px' }}
                 onClick={() => void submit()}
               >

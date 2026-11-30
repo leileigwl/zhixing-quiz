@@ -10,6 +10,8 @@ import ResponsiveNav from '../../components/ResponsiveNav'
 import IcpFooter from '../../components/IcpFooter'
 import EmptyState from '../../components/EmptyState'
 import StatusTag, { type TagTone } from '../../components/workbench/StatusTag'
+import { ProgressFill, usePageEnter } from '../../components/motion'
+import { SkelCard } from '../../components/Skeleton'
 
 const MODE_LABEL: Record<SourceMode, { text: string; tone: TagTone }> = {
   single_article: { text: '单篇文章', tone: 'sky' },
@@ -22,6 +24,7 @@ const MODE_LABEL: Record<SourceMode, { text: string; tone: TagTone }> = {
 export default function SetsPage() {
   const [sets, setSets] = useState<LearningSetItem[] | null>(null)
   const [dockVisible, setDockVisible] = useState(true)
+  const rootRef = usePageEnter<HTMLDivElement>(sets !== null)
 
   const load = useCallback(async () => {
     await waitForLogin()
@@ -40,7 +43,7 @@ export default function SetsPage() {
   })
 
   return (
-    <View className='zx-rpage zx-with-sidenav wb-page'>
+    <View ref={rootRef} className='zx-rpage zx-with-sidenav wb-page'>
       <View className='wb-head'>
         <View className='wb-col'>
           <Text className='wb-eyebrow'>学习集</Text>
@@ -50,6 +53,13 @@ export default function SetsPage() {
           <Text>+ 导入</Text>
         </View>
       </View>
+
+      {sets === null ? (
+        <>
+          <SkelCard lines={3} tag />
+          <SkelCard lines={3} tag />
+        </>
+      ) : null}
 
       {sets && sets.length === 0 ? (
         <EmptyState
@@ -85,7 +95,7 @@ export default function SetsPage() {
                 aria-valuemax={practice.total}
                 aria-valuenow={practice.done}
               >
-                <View className='wb-set-progress-fill' style={{ width: `${practice.percent}%` }} />
+                <ProgressFill className='wb-set-progress-fill' percent={practice.percent} />
               </View>
             </View>
           </View>

@@ -510,6 +510,11 @@
   overflow: hidden;
 }
 
+.wb-progress.is-thin {
+  height: 6Px;
+  background: #efeff3;
+}
+
 .wb-progress-bar {
   height: 100%;
   background: var(--ink-900);

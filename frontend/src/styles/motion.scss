@@ -1,0 +1,67 @@
+/* =========================================================
+   V4.2 动效层：按压反馈 / 焦点 / 按钮加载 / Dock 选中底。只动 transform 与 opacity。
+   ========================================================= */
+
+/* 按压反馈：所有可点元素按下缩到 0.97 并轻微变淡（140ms），松手回弹 */
+.zx-press,
+.wb-btn,
+.wb-seg-item,
+.sd-check {
+  transition: transform 140ms ease-out, opacity 140ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+
+  &:active {
+    transform: scale(0.97);
+    opacity: 0.86;
+  }
+}
+
+/* #ifdef h5 */
+.zx-press,
+.wb-btn,
+.wb-seg-item {
+  &:focus-visible {
+    outline: 3Px solid rgba(79, 148, 196, 0.6);
+    outline-offset: 2Px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .wb-btn,
+  .wb-seg-item {
+    cursor: pointer;
+  }
+}
+/* #endif */
+
+/* 按钮加载：左侧转圈，按钮本身不可再点（.is-disabled 已 pointer-events: none），防重复提交 */
+.wb-btn.is-loading {
+  opacity: 0.72;
+
+  &::before {
+    content: '';
+    width: 28px;
+    height: 28px;
+    margin-right: 14px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    border: 4px solid currentColor;
+    border-right-color: transparent;
+    box-sizing: border-box;
+    animation: zx-spin 0.7s linear infinite;
+  }
+}
+
+@keyframes zx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* E2E / 自动化浏览器：关掉一切 CSS 动画与过渡，截图和断言稳定 */
+.zx-no-motion *,
+.zx-no-motion *::before,
+.zx-no-motion *::after {
+  animation: none !important;
+  transition: none !important;
+}

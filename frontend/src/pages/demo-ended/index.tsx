@@ -5,12 +5,14 @@ import { demoLogin, demoLoginErrorMessage } from '../../services/api'
 import IcpFooter from '../../components/IcpFooter'
 import { DEMO_ENDED_KEEPS, DEMO_ENDED_KEEP_TITLE, DEMO_ENDED_LEAD, DEMO_ENDED_NOTE, DEMO_ENDED_TITLE } from './content'
 import './index.scss'
+import { usePageEnter } from '../../components/motion'
 
 /**
  * V4.2「体验结束了」（公开页，H5）：体验账号到期 / 被清理后，任何接口返回 401 + 4015 都会 reLaunch 到这里。
  * 用孩子也能看懂的话说清楚注册后能留下什么；两个出口：用邮箱注册 / 再体验一次。
  */
 export default function DemoEndedPage() {
+  const rootRef = usePageEnter<HTMLDivElement>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -32,7 +34,7 @@ export default function DemoEndedPage() {
   }
 
   return (
-    <View className='zx-rpage wb-page de-page'>
+    <View ref={rootRef} className='zx-rpage wb-page de-page'>
       <View className='de-card'>
         <View className='de-badge' aria-hidden>
           <Text>⏳</Text>

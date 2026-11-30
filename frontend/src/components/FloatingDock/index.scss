@@ -34,8 +34,22 @@
 }
 
 .zx-dock-tab.is-active {
+  background: transparent;
+}
+
+/* V4.2 选中白底独立成一层：切 Tab 时从上一个 Tab 的位置滑过来（motion，只动 transform） */
+.zx-dock-indicator {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
   background: #ffffff;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.zx-dock-tab .dock-glyph {
+  z-index: 1;
 }
 
 .zx-dock-sr {

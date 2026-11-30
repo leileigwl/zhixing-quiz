@@ -25,6 +25,8 @@ import IcpFooter from '../../components/IcpFooter'
 import DemoBanner, { goUpgrade } from '../../components/DemoBanner'
 import LineIcon from '../../components/LineIcon'
 import { profileSections } from '../../services/study/profileSections'
+import { usePageEnter } from '../../components/motion'
+import { optimistic } from '../../services/study/optimistic'
 import './index.scss'
 
 /** Tab 3「我的」：账号（头像 / 昵称 / 退出）+ 重错池总览 + 工作台偏好（默认颗粒度、邮件复习提醒）+ AI 接口预留 */
@@ -41,6 +43,7 @@ export default function ProfilePage() {
   const fileRef = useRef<HTMLInputElement | null>(null)
   const email = getLoginEmail()
   const sections = profileSections({ isDemo, reminderAvailable })
+  const rootRef = usePageEnter<HTMLDivElement>()
 
   const load = useCallback(async () => {
     await waitForLogin()
@@ -103,9 +106,21 @@ export default function ProfilePage() {
     }
   }
 
+  // V4.2 乐观切换：开关 / 颗粒度先变，请求失败再退回原值并提示
   const savePrefs = async (next: { granularity?: Granularity; reminder?: boolean }) => {
+    const before = { granularity, reminder }
     try {
-      const res = await setPreferences(next)
+      const res = await optimistic(
+        () => {
+          if (next.granularity) setGranularity(next.granularity)
+          if (typeof next.reminder === 'boolean') setReminder(next.reminder)
+        },
+        () => setPreferences(next),
+        () => {
+          setGranularity(before.granularity)
+          setReminder(before.reminder)
+        },
+      )
       setGranularity(res.default_granularity)
       setReminder(res.review_reminder_enabled)
     } catch (err) {
@@ -126,7 +141,7 @@ export default function ProfilePage() {
   const name = profile?.nickname || getCachedUser()?.nickname || '同学'
 
   return (
-    <View className='zx-rpage zx-with-sidenav wb-page'>
+    <View ref={rootRef} className='zx-rpage zx-with-sidenav wb-page'>
       <View className='wb-head'>
         <View className='wb-col'>
           <Text className='wb-eyebrow'>我的</Text>
