@@ -17,14 +17,21 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (ch) => ESCAPES[ch])
 }
 
-function inline(text: string, highlight?: string): string {
+function inlineFormat(text: string): string {
   let html = escapeHtml(text)
   html = html.replace(/`([^`]+)`/g, '<code>$1</code>')
   html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
   html = html.replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
-  if (highlight) {
-    const h = escapeHtml(highlight)
-    if (h && html.includes(h)) html = html.split(h).join(`<mark>${h}</mark>`)
+  return html
+}
+
+function inline(text: string, highlight?: string): string {
+  const html = inlineFormat(text)
+  if (!highlight) return html
+  // 锚点是讲义原句（可能带 **加粗**）：先按同样规则格式化再匹配，否则带星号的锚点永远高亮不上；
+  // 再退回按原文转义匹配（锚点只截了加粗的一部分时）
+  for (const h of [inlineFormat(highlight.trim()), escapeHtml(highlight)]) {
+    if (h && html.includes(h)) return html.split(h).join(`<mark>${h}</mark>`)
   }
   return html
 }

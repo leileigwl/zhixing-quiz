@@ -21,11 +21,24 @@ SourceMode = Literal["single_article", "book_mixed", "paired", "starter_guide"]
 RUBRIC_POINT = 1.0  # 产品规则（2026-11-30）：每个采分点固定 1 分，总分 = 采分点个数
 
 
+def strip_bold_markers(value):
+    """题干 / 标准答案 / 采分点是纯文本字段：去掉 Markdown 加粗星号 ``**``（模型和 docx 转出的答案常带）。
+
+    原文锚点 source_anchor 不经过这里——它必须与讲义原句逐字一致，前端按加粗渲染。
+    """
+    return value.replace("**", "") if isinstance(value, str) else value
+
+
 class RubricItem(BaseModel):
     id: str = ""
     text: str
     score: float = RUBRIC_POINT
     source_quote: str = ""
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def _plain_text(cls, value):
+        return strip_bold_markers(value)
 
     @field_validator("score", mode="before")
     @classmethod
@@ -38,6 +51,11 @@ class ExtractedQuestion(BaseModel):
     standard_answer: str
     source_anchor: str = ""
     rubrics: list[RubricItem] = Field(default_factory=list)
+
+    @field_validator("stem", "standard_answer", mode="before")
+    @classmethod
+    def _plain_text(cls, value):
+        return strip_bold_markers(value)
 
 
 class ExtractionResult(BaseModel):

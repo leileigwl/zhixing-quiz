@@ -36,4 +36,17 @@ describe('safeMarkdown', () => {
     expect(renderMarkdown('```\nx')).toBe('<pre><code>x</code></pre>')
     expect(renderMarkdown('第一行\n第二行')).toBe('<p>第一行<br/>第二行</p>')
   })
+
+  it('高亮带 **加粗** 的锚点（锚点是讲义原句，含星号）', () => {
+    const src = '水有三种样子。\n\n**固态的水**就是冰。冰有固定的形状。'
+    const html = renderMarkdown(src, { highlight: '**固态的水**就是冰。' })
+    expect(html).toContain('<mark><strong>固态的水</strong>就是冰。</mark>')
+    expect(html).not.toContain('**')
+  })
+
+  it('高亮内容里的 HTML 仍被转义', () => {
+    const html = renderMarkdown('**<img src=x onerror=alert(1)>**是坏的。', { highlight: '**<img src=x onerror=alert(1)>**是坏的。' })
+    expect(html).toContain('<mark><strong>&lt;img src=x onerror=alert(1)&gt;</strong>是坏的。</mark>')
+    expect(html).not.toContain('<img')
+  })
 })

@@ -169,6 +169,26 @@ async def find_set_by_files(
         return await cur.fetchone()
 
 
+async def claim_unlinked_sample_set(
+    user_id: int, title: str, material_file_id: str, answer_file_id: Optional[str]
+) -> Optional[dict]:
+    """V4.1 早期预置的示例学习集没挂 file_id：导入同一份示例时认领它（补上 file_id），返回该学习集。"""
+    async with transaction() as cur:
+        await cur.execute(
+            "SELECT set_id, title, source_mode FROM learning_sets WHERE user_id = %s AND title = %s "
+            "AND is_starter = 0 AND material_file_id IS NULL ORDER BY id DESC LIMIT 1 FOR UPDATE",
+            (user_id, title),
+        )
+        row = await cur.fetchone()
+        if row is None:
+            return None
+        await cur.execute(
+            "UPDATE learning_sets SET material_file_id = %s, answer_file_id = %s WHERE set_id = %s AND user_id = %s",
+            (material_file_id, answer_file_id, row["set_id"], user_id),
+        )
+        return row
+
+
 async def list_chapter_states(user_id: int, set_id: str) -> list[dict]:
     async with _cursor() as cur:
         await cur.execute(
@@ -235,6 +255,10 @@ async def list_sets(
                    s.last_studied_at, s.created_at,
                    (SELECT COUNT(*) FROM learning_chapters c
                      WHERE c.set_id = s.set_id AND c.extract_status = 'ready') AS ready_chapters,
+                   (SELECT COUNT(*) FROM learning_chapters c
+                     WHERE c.set_id = s.set_id AND EXISTS (
+                       SELECT 1 FROM practice_rounds pr
+                        WHERE pr.chapter_id = c.chapter_id AND pr.status = 'completed')) AS practiced_chapters,
                    (SELECT COUNT(*) FROM study_review_cards r
                      WHERE r.set_id = s.set_id AND r.user_id = s.user_id AND r.status = 'active') AS error_count
             FROM learning_sets s

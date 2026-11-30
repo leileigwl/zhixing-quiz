@@ -10,6 +10,7 @@ import RubricChecklist from '../../components/workbench/RubricChecklist'
 import MarkdownView from '../../components/workbench/MarkdownView'
 import IcpFooter from '../../components/IcpFooter'
 import ProgressLine from '../../components/workbench/ProgressLine'
+import InlineText from '../../components/workbench/InlineText'
 
 const RATINGS: ReviewRating[] = ['again', 'hard', 'good']
 
@@ -103,7 +104,7 @@ export default function AnkiReviewPage() {
       <ProgressLine percent={(index / queue.length) * 100} />
 
       <View className='wb-card' style={{ marginTop: '20px' }}>
-        <Text className='wb-item-title'>{card.stem}</Text>
+        <InlineText className='wb-item-title' text={card.stem} />
         <Textarea
           className='wb-textarea is-tall'
           style={{ marginTop: '16px' }}
@@ -123,7 +124,9 @@ export default function AnkiReviewPage() {
           </View>
           <RubricChecklist rubrics={result.rubric_checks} />
           <Text className='wb-field-label'>标准答案</Text>
-          <View className='wb-answer-box is-standard'>{result.standard_answer}</View>
+          <View className='wb-answer-box is-standard'>
+            <InlineText text={result.standard_answer} />
+          </View>
           {result.source_anchor ? (
             <>
               <Text className='wb-field-label'>讲义原文</Text>

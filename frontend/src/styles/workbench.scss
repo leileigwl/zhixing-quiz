@@ -350,7 +350,8 @@
 
 .wb-sticky-bar {
   position: sticky;
-  bottom: 24px;
+  /* 贴底时让出 iPhone 底部手势条 */
+  bottom: calc(24px + env(safe-area-inset-bottom));
   z-index: 20;
   display: flex;
   gap: 16px;
@@ -360,6 +361,146 @@
   backdrop-filter: blur(12px);
   border-radius: 999px;
   box-shadow: 0 16px 40px -18px rgba(23, 22, 43, 0.35);
+}
+
+/* V4.1 polish（复盘页）：按钮条外包一层底托——上方渐隐到画布色、下方让出手势条；
+   滚动中正文淡出到按钮后面，不会和按钮文字叠在一起（按钮条本身不透明） */
+.wb-sticky-tray {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  margin: 24px -32px 0;
+  padding: 56px 32px calc(24px + env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, rgba(246, 245, 241, 0), var(--bg-canvas) 56px);
+  pointer-events: none;
+
+  > .wb-sticky-bar {
+    position: static;
+    margin-top: 0;
+    background: var(--surface-card);
+    backdrop-filter: none;
+    pointer-events: auto;
+  }
+}
+
+/* 复盘页：最后一张卡片和按钮条之间留出按钮条高度 + 手势条，滚到底什么都不被盖住 */
+.wb-report-end {
+  height: calc(48px + env(safe-area-inset-bottom));
+  flex-shrink: 0;
+}
+
+/* 行内加粗（InlineText）：锚点 / 标准答案 / 采分点里的 **加粗** */
+.wb-strong {
+  display: inline;
+  font-weight: 700;
+  color: var(--ink-900);
+}
+
+/* 面包屑 / 返回（学习集详情、章节工作台、复盘页同一套） */
+.wb-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+  min-width: 0;
+}
+
+.wb-crumb-back {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  background: var(--surface-card);
+  box-shadow: 0 6px 18px -12px rgba(23, 22, 43, 0.45);
+  color: var(--ink-900);
+  cursor: pointer;
+}
+
+.wb-crumb-arrow {
+  font-size: 44px;
+  line-height: 1;
+  margin-top: -4px;
+}
+
+.wb-crumb-trail {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 24px;
+  color: var(--ink-500);
+}
+
+.wb-crumb-item {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex-shrink: 1;
+
+  &:first-child {
+    flex-shrink: 0;
+  }
+}
+
+.wb-crumb-sep {
+  margin: 0 10px;
+  color: var(--ink-400);
+}
+
+.wb-crumb {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 360px;
+
+  &.is-link {
+    color: var(--ink-700);
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: rgba(24, 25, 30, 0.18);
+    text-underline-offset: 6px;
+  }
+}
+
+/* 学习集卡片「已练 N/M 章」：浅色轨道 + 雾天蓝填充，带文字标签，不再像删除线 */
+.wb-set-progress {
+  margin-top: 16px;
+}
+
+.wb-set-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.wb-set-progress-label {
+  font-size: 23px;
+  font-weight: 600;
+  color: var(--sky-700);
+}
+
+.wb-set-progress-pct {
+  font-size: 22px;
+  color: var(--ink-400);
+}
+
+.wb-set-progress-track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--sky-50);
+  overflow: hidden;
+}
+
+.wb-set-progress-fill {
+  height: 100%;
+  min-width: 0;
+  border-radius: 999px;
+  background: var(--sky-500);
+  transition: width 240ms ease-out;
 }
 
 .wb-progress {

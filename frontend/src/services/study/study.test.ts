@@ -226,3 +226,17 @@ describe('studyApi', () => {
     ).rejects.toThrow('超时')
   })
 })
+
+describe('setPracticeProgress（学习集卡片「已练 N/M 章」）', () => {
+  it('按练过的章节数算百分比和文案', async () => {
+    const { setPracticeProgress } = await import('./reviewModel')
+    expect(setPracticeProgress({ chapter_count: 3, practiced_chapters: 1 })).toEqual({ done: 1, total: 3, percent: 33, label: '已练 1/3 章' })
+    expect(setPracticeProgress({ chapter_count: 2, practiced_chapters: 2 }).percent).toBe(100)
+  })
+  it('旧后端没有 practiced_chapters、0 章、越界都安全', async () => {
+    const { setPracticeProgress } = await import('./reviewModel')
+    expect(setPracticeProgress({ chapter_count: 4 })).toEqual({ done: 0, total: 4, percent: 0, label: '已练 0/4 章' })
+    expect(setPracticeProgress({ chapter_count: 0, practiced_chapters: 3 })).toEqual({ done: 0, total: 0, percent: 0, label: '已练 0/0 章' })
+    expect(setPracticeProgress({ chapter_count: 2, practiced_chapters: 9 }).done).toBe(2)
+  })
+})

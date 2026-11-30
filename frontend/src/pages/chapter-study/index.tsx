@@ -25,6 +25,8 @@ import { formatScore, progressText } from '../../services/study/reviewModel'
 import type { RoundMode, RoundView, StudyChapter } from '../../services/study/types'
 import MarkdownView from '../../components/workbench/MarkdownView'
 import IcpFooter from '../../components/IcpFooter'
+import InlineText from '../../components/workbench/InlineText'
+import Crumbs from '../../components/workbench/Crumbs'
 
 type Stage = 'read' | 'answer'
 
@@ -174,9 +176,14 @@ export default function ChapterStudyPage() {
 
   return (
     <View className='zx-rpage wb-page'>
+      <Crumbs
+        items={[
+          { label: '学习集', url: studyUrl.sets(), tab: true },
+          { label: chapter.set_title, url: studyUrl.setDetail(chapter.set_id) },
+        ]}
+      />
       <View className='wb-head'>
         <View className='wb-col'>
-          <Text className='wb-eyebrow zx-press' onClick={() => go(studyUrl.setDetail(chapter.set_id))}>{`${chapter.set_title} ›`}</Text>
           <Text className='wb-title'>{chapter.title}</Text>
           <Text className='wb-sub'>
             {stage === 'read'
@@ -199,7 +206,7 @@ export default function ChapterStudyPage() {
               {chapter.questions.map((q) => (
                 <View key={q.question_uid} className='wb-list-item'>
                   <Text className='wb-chip'>{q.order_index}</Text>
-                  <Text className='wb-col'>{q.stem}</Text>
+                  <InlineText className='wb-col' text={q.stem} />
                 </View>
               ))}
             </View>
@@ -233,7 +240,9 @@ export default function ChapterStudyPage() {
             {round?.questions.map((q) => (
               <View key={q.question_uid} className='wb-card'>
                 <Text className='wb-chip is-brand'>{`第 ${q.order_index} 题`}</Text>
-                <Text className='wb-item-title' style={{ margin: '12px 0' }}>{q.stem}</Text>
+                <View style={{ margin: '12px 0' }}>
+                  <InlineText className='wb-item-title' text={q.stem} />
+                </View>
                 <Textarea
                   className='wb-textarea is-tall'
                   value={answers[q.question_uid] || ''}

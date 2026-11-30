@@ -114,6 +114,12 @@ flowchart LR
 - 列表无 N+1：每个列表接口固定 1–2 条 SQL（相关子查询走索引、进度 / 章节树用 `GROUP BY` / `MAX(id) GROUP BY target_id` 一次取全）。
 - 会增长的列表用 keyset 分页：`/sets?limit=&cursor=` 按 `(COALESCE(last_studied_at, created_at), id)`，`/reviews/due` 按 `(next_review_at, id)`（复习过程中卡片会被挪到未来，OFFSET 翻页会跳页 / 重复），`/jobs` 按 `id`。不带参数时行为与旧版一致。
 
+### V4.1 polish：题目文本里的 Markdown 加粗（2026-12-01）
+
+- **来源**：原文锚点 `source_anchor` 是讲义原句（`anchor_service.best_anchor` 或模型逐字摘录），讲义本身是 Markdown（示例资料、docx 转出的 `**加粗**`），所以锚点带 `**`；模型 / 配套答案文档给的题干、标准答案、采分点也可能带。
+- **约定**：锚点**保留**原样（要与讲义逐字对上才能定位高亮），`best_anchor` 只去掉行首块标记（`#` / `>` / 列表序号）和被句子切分切开的半个 `**`；题干 / 标准答案 / 采分点是纯文本字段，`ExtractedQuestion` / `RubricItem` 校验器去掉 `**`（读库时存量数据同样归一）。
+- **前端**：锚点 / 标准答案 / 采分点 / 题干用 `InlineText`（`utils/inlineBold.ts` 把成对 `**` 拆成片段 → 嵌套 `<Text className='wb-strong'>`，不拼 HTML，落单 `**` 不显示）；整段讲义仍走 `safeMarkdown`，其高亮先按同样规则格式化锚点再匹配。
+
 ## 代码组织约束（单向依赖防改乱）
 
 ```text
@@ -129,7 +135,7 @@ backend/app/
 
 ## 安全与数据隔离红线（上线强约束）
 
-- **V4.1 一键体验账号（`POST /auth/demo-login`，用户 2026-12-01 明确要求）**：`DEMO_LOGIN_ENABLED` 默认 `false`（关闭时 403）；每次点击新建独立用户（`openid=demo_<随机>`、`users.is_demo=1`、`demo_expires_at = NOW()+DEMO_USER_TTL_HOURS`），JWT 有效期与账号相同并带 `demo` 声明；每 IP / 全站每小时限流（`DEMO_LOGIN_IP_HOURLY_LIMIT` / `DEMO_LOGIN_GLOBAL_HOURLY_LIMIT`）；体验账号每日 AI 上限 `DEMO_LLM_DAILY_CALL_LIMIT`（与正式上限取小）；禁止上传头像（公开静态文件）；worker `cron_demo_cleanup` 每 30 分钟只删 `is_demo=1` 且到期的账号（学习数据经外键级联删除、`study_tasks` 单独删、上传文件只删上传目录内的路径），体验登录时也顺手清理 20 个。体验账号与正式账号数据隔离规则相同。
+- **V4.1 一键体验账号（`POST /auth/demo-login`，用户 2026-12-01 明确要求）**：`DEMO_LOGIN_ENABLED` 默认 `false`（关闭时 403）；每次点击新建独立用户（`openid=demo_<随机>`、`users.is_demo=1`、`demo_expires_at = NOW()+DEMO_USER_TTL_HOURS`），JWT 有效期与账号相同并带 `demo` 声明；每 IP / 全站每小时限流（`DEMO_LOGIN_IP_HOURLY_LIMIT` / `DEMO_LOGIN_GLOBAL_HOURLY_LIMIT`）；体验账号每日 AI 上限 `DEMO_LLM_DAILY_CALL_LIMIT`（与正式上限取小）；禁止上传头像（公开静态文件）；worker `cron_demo_cleanup` 每 30 分钟只删 `is_demo=1` 且到期的账号（学习数据经外键级联删除、`study_tasks` 单独删、上传文件只删上传目录内的路径），体验登录时也顺手清理 20 个。体验账号与正式账号数据隔离规则相同。预置的《示例：水的三态变化》按与导入页完全相同的字节入 `uploaded_files`（sha256 去重）并挂到学习集上，「用示例资料试一试」因此复用而不是再建一份（V4.1 polish）。
 - **全站工作台接口强制 JWT 鉴权**：除 `/health`、`/auth/email/*`、`/auth/demo-login`（开关控制）、非生产 `/user/dev-login` 外，所有学习集、章节、预览确认、盲答草稿、交卷批改、Anki 复习及个人接口均强制通过 `get_current_user` 校验 HS256 JWT 并核验 `user_id` 归属（越权返回 `403` / `code=4003`）。
 - **H5 Markdown 渲染防 XSS**：所有用户上传解析出的讲义原文、标准答案与 AI 输出在 H5 渲染前必须经过 `DOMPurify` 白名单清洗，禁止执行任何内联脚本或未授权链接协议。
 - **上传安全与限流**：单文件 ≤20MB（V4.1，nginx `client_max_body_size 22m`）、文件名清洗、服务端 UUID 存储、`.docx` 解压体积校验防压缩炸弹、头像魔数校验（拒 SVG ≤2MB）；AI 抽取/批改接口通过 Redis Lua 滑动窗口限流。

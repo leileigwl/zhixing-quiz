@@ -78,3 +78,12 @@ export function isSetProgress(p: unknown): p is SetProgress {
 }
 
 export const REUSED_NOTICE = '这份资料之前传过，已直接打开'
+/** V4.1 polish：「用示例资料试一试」时示例学习集已经在了（体验账号预置的 / 之前试过的），直接打开不再建一份 */
+export const SAMPLE_REUSED_NOTICE = '示例已经在你的学习集里，直接打开'
+
+/** 学习集详情 ?reused= 参数 → 顶部提示文案（'1' 普通资料重复上传，'sample' 示例资料） */
+export function reusedNoticeText(param: string): string {
+  if (param === 'sample') return SAMPLE_REUSED_NOTICE
+  if (param === '1') return REUSED_NOTICE
+  return ''
+}

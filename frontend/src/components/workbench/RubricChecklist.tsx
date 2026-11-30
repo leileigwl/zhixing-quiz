@@ -1,6 +1,7 @@
 import { Text, View } from '@tarojs/components'
 import { CHECK_LABEL } from '../../services/study/reviewModel'
 import type { Rubric, RubricCheckView } from '../../services/study/types'
+import InlineText from './InlineText'
 
 const MARK = { full: '✓', partial: '½', missed: '✗' } as const
 
@@ -20,9 +21,9 @@ export default function RubricChecklist({ rubrics }: RubricChecklistProps) {
               <Text>{status ? MARK[status] : i + 1}</Text>
             </View>
             <View className='wb-col'>
-              <Text>{r.text}</Text>
+              <InlineText text={r.text} />
               {status && status !== 'full' && 'missing_hint' in r && r.missing_hint ? (
-                <Text className='wb-item-meta'>{r.missing_hint}</Text>
+                <InlineText className='wb-item-meta' text={r.missing_hint} />
               ) : null}
             </View>
           </View>

@@ -52,3 +52,18 @@ describe('previewEdit', () => {
   })
 
 })
+
+describe('toEditable 去掉加粗星号（V4.1 polish）', () => {
+  it('题干 / 标准答案 / 采分点去星号，原文锚点保留（要和讲义逐字对上才能高亮）', () => {
+    const [q] = toEditable([
+      {
+        question_uid: 'q1', order_index: 1, stem: '**水**有哪三种状态？', standard_answer: '固态、液态和气态。**固态**的水是冰',
+        source_anchor: '**固态的水**就是冰。', rubrics: [{ id: 'r1', text: '**固态**，比如冰', score: 1 }],
+      },
+    ])
+    expect(q.stem).toBe('水有哪三种状态？')
+    expect(q.standard_answer).toBe('固态、液态和气态。固态的水是冰')
+    expect(q.rubrics[0].text).toBe('固态，比如冰')
+    expect(q.source_anchor).toBe('**固态的水**就是冰。')
+  })
+})

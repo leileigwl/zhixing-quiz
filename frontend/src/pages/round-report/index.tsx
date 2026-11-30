@@ -3,12 +3,14 @@ import { Text, View } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { waitForLogin } from '../../services/api'
 import { flagAnswer, getRoundReport } from '../../services/study/studyApi'
-import { go, pageParam, replaceTo, studyUrl } from '../../services/study/routes'
+import { pageParam, replaceTo, studyUrl } from '../../services/study/routes'
 import { countByStatus, formatScore, scorePercent } from '../../services/study/reviewModel'
 import type { RoundReport } from '../../services/study/types'
 import RubricChecklist from '../../components/workbench/RubricChecklist'
 import MarkdownView from '../../components/workbench/MarkdownView'
 import IcpFooter from '../../components/IcpFooter'
+import InlineText from '../../components/workbench/InlineText'
+import Crumbs, { navigateCrumb } from '../../components/workbench/Crumbs'
 
 /** 分轮复盘：我的作答 + 采分点打勾 + 标准答案 + 原文锚点；可手动标 / 取消重错 */
 export default function RoundReportPage() {
@@ -59,9 +61,15 @@ export default function RoundReportPage() {
 
   return (
     <View className='zx-rpage wb-page'>
+      <Crumbs
+        items={[
+          { label: '学习集', url: studyUrl.sets(), tab: true },
+          { label: report.set_title, url: studyUrl.setDetail(report.set_id) },
+          { label: report.chapter_title, url: studyUrl.chapter(report.chapter_id) },
+        ]}
+      />
       <View className='wb-head'>
         <View className='wb-col'>
-          <Text className='wb-eyebrow zx-press' onClick={() => go(studyUrl.setDetail(report.set_id))}>{`${report.set_title} › ${report.chapter_title}`}</Text>
           <Text className='wb-title'>{`第 ${report.round_number} 轮复盘`}</Text>
         </View>
       </View>
@@ -91,7 +99,9 @@ export default function RoundReportPage() {
                 {it.manual_error_flag ? '已标重错 ✓' : it.auto_wrong ? '自动重错' : '标为重错'}
               </Text>
             </View>
-            <Text className='wb-item-title' style={{ margin: '12px 0' }}>{it.stem}</Text>
+            <View style={{ margin: '12px 0' }}>
+              <InlineText className='wb-item-title' text={it.stem} />
+            </View>
             <Text className='wb-item-meta'>{`命中 ${counts.full} · 部分 ${counts.partial} · 遗漏 ${counts.missed}${it.grader === 'heuristic' ? ' · 关键词兜底批改' : ''}`}</Text>
             <Text className='wb-field-label'>我的作答</Text>
             <View className='wb-answer-box'>{it.user_answer || '（未作答）'}</View>
@@ -103,7 +113,9 @@ export default function RoundReportPage() {
             {expanded ? (
               <>
                 <Text className='wb-field-label'>标准答案</Text>
-                <View className='wb-answer-box is-standard'>{it.standard_answer}</View>
+                <View className='wb-answer-box is-standard'>
+                  <InlineText text={it.standard_answer} />
+                </View>
                 {it.source_anchor ? (
                   <>
                     <Text className='wb-field-label'>讲义原文</Text>
@@ -116,12 +128,15 @@ export default function RoundReportPage() {
         )
       })}
 
-      <View className='wb-sticky-bar'>
-        <View className='wb-btn is-ghost is-block' onClick={() => go(studyUrl.setDetail(report.set_id))}>
-          <Text>回到目录</Text>
-        </View>
-        <View className='wb-btn is-block' onClick={() => replaceTo(studyUrl.chapter(report.chapter_id))}>
-          <Text>{report.wrong_count ? '再练一轮错题' : '再练一轮'}</Text>
+      <View className='wb-report-end' />
+      <View className='wb-sticky-tray'>
+        <View className='wb-sticky-bar'>
+          <View className='wb-btn is-ghost is-block' onClick={() => navigateCrumb({ label: report.set_title, url: studyUrl.setDetail(report.set_id) })}>
+            <Text>回到目录</Text>
+          </View>
+          <View className='wb-btn is-block' onClick={() => replaceTo(studyUrl.chapter(report.chapter_id))}>
+            <Text>{report.wrong_count ? '再练一轮错题' : '再练一轮'}</Text>
+          </View>
         </View>
       </View>
       <IcpFooter />

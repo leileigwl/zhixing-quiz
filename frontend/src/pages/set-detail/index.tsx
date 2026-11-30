@@ -14,7 +14,7 @@ import { go, pageParam, studyUrl } from '../../services/study/routes'
 import { EXTRACT_STATUS_LABEL } from '../../services/study/reviewModel'
 import {
   POLL_MS,
-  REUSED_NOTICE,
+  reusedNoticeText,
   canPick,
   isSetProgress,
   defaultPick,
@@ -27,6 +27,7 @@ import {
 import type { ChapterBrief, ExtractStatus, LearningSetItem, SetProgress } from '../../services/study/types'
 import IcpFooter from '../../components/IcpFooter'
 import './index.scss'
+import Crumbs from '../../components/workbench/Crumbs'
 
 const STATUS_CLS: Record<ExtractStatus, string> = {
   outlined: '',
@@ -43,7 +44,7 @@ const STATUS_CLS: Record<ExtractStatus, string> = {
  */
 export default function SetDetailPage() {
   const setId = pageParam('setId')
-  const [reusedNotice, setReusedNotice] = useState(pageParam('reused') === '1')
+  const [reusedNotice, setReusedNotice] = useState(() => reusedNoticeText(pageParam('reused')))
   const [data, setData] = useState<(LearningSetItem & { chapters: ChapterBrief[] }) | null>(null)
   const [busy, setBusy] = useState<string>('')
   const [progress, setProgress] = useState<SetProgress | null>(null)
@@ -147,9 +148,10 @@ export default function SetDetailPage() {
 
   return (
     <View className='zx-rpage wb-page'>
+      <Crumbs items={[{ label: '学习集', url: studyUrl.sets(), tab: true }]} />
       <View className='wb-head'>
         <View className='wb-col'>
-          <Text className='wb-eyebrow'>{data?.is_starter ? '官方指南' : '学习集'}</Text>
+          {data?.is_starter ? <Text className='wb-eyebrow'>官方指南</Text> : null}
           <Text className='wb-title'>{data?.title || '加载中…'}</Text>
           {data ? (
             <Text className='wb-sub'>{`${chapters.length} 章 · ${chapters.filter((c) => c.extract_status === 'ready').length} 章可练`}</Text>
@@ -159,8 +161,8 @@ export default function SetDetailPage() {
 
       {reusedNotice ? (
         <View className='sd-notice' role='status'>
-          <Text className='sd-notice-text'>{REUSED_NOTICE}</Text>
-          <Text className='sd-notice-close zx-press' onClick={() => setReusedNotice(false)}>
+          <Text className='sd-notice-text'>{reusedNotice}</Text>
+          <Text className='sd-notice-close zx-press' onClick={() => setReusedNotice('')}>
             知道了
           </Text>
         </View>
