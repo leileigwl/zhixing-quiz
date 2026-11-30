@@ -54,6 +54,51 @@ export interface MockState {
   demo?: 'ok' | 'disabled' | 'limited'
   /** V4.1：最近一次 /study/sets/import 上传的文件名 */
   imported?: string[]
+  /** V4.1：导入时假装「之前传过」，返回 reused=true 的整本书学习集 */
+  reuse?: boolean
+  /** V4.1：整本书学习集各章 extract_status（progress 每被轮询一次，extracting 的章节往前走一步） */
+  book?: Record<string, string>
+  bookTicks?: Record<string, number>
+  extractBodies?: unknown[]
+}
+
+const BOOK_TITLES = ['第 1 章 水的三态', '第 2 章 空气', '第 3 章 声音', '第 4 章 光', '第 5 章 电', '第 6 章 磁铁']
+const BOOK_IDS = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6']
+
+function initBook(): Record<string, string> {
+  return { b1: 'ready', b2: 'preview', b3: 'outlined', b4: 'outlined', b5: 'outlined', b6: 'failed' }
+}
+
+function bookDetail(state: MockState) {
+  const book = state.book!
+  return {
+    set_id: 'set_book', title: '整本书：小学科学', source_mode: 'book_mixed', is_starter: false,
+    chapter_count: 6, ready_chapters: Object.values(book).filter((v) => v === 'ready').length, error_count: 0,
+    last_studied_at: null, created_at: '2026-12-01T00:00:00',
+    chapters: BOOK_IDS.map((id, i) => ({
+      chapter_id: id, order_index: i + 1, title: BOOK_TITLES[i], extract_status: book[id], char_count: 1200 + i * 10,
+      question_count: book[id] === 'ready' || book[id] === 'preview' ? 3 : 0, rounds_completed: 0,
+    })),
+  }
+}
+
+function bookProgress(state: MockState) {
+  const book = state.book!
+  const ticks = state.bookTicks!
+  const counts: Record<string, number> = { done: 0, failed: 0, running: 0, queued: 0, not_started: 0 }
+  const chapters = BOOK_IDS.map((id, i) => {
+    let st = 'not_started'
+    if (book[id] === 'extracting') {
+      ticks[id] = (ticks[id] || 0) + 1
+      // 第 1 次轮询排队、第 2 次在拆、第 3 次拆好
+      if (ticks[id] >= 3) book[id] = 'preview'
+      st = book[id] === 'preview' ? 'done' : ticks[id] >= 2 ? 'running' : 'queued'
+    } else if (book[id] === 'ready' || book[id] === 'preview') st = 'done'
+    else if (book[id] === 'failed') st = 'failed'
+    counts[st] += 1
+    return { chapter_id: id, order_index: i + 1, title: BOOK_TITLES[i], extract_status: book[id], state: st, error: st === 'failed' ? '解析失败' : null, job_id: null, job_status: null, attempts: 0, max_attempts: 3 }
+  })
+  return { set_id: 'set_book', total: 6, ...counts, chapters }
 }
 
 
@@ -84,6 +129,29 @@ export function respond(profile: MockProfile, method: string, url: string, body:
       token: 'jwt-e2e-demo',
       user: { id: 77, nickname: '体验访客', avatar_url: '', total_xp: 0, streak_days: 0 },
       demo: { expires_at: new Date(Date.now() + 24 * 3600 * 1000).toISOString(), ttl_hours: 24, llm_daily_limit: 20 },
+    })
+  }
+  if (route === '/study/sets/set_book') return ok(bookDetail(state))
+  if (route === '/study/sets/set_book/progress') return ok(bookProgress(state))
+  if (route === '/study/sets/set_book/extract' && method === 'POST') {
+    const parsed = JSON.parse(body || '{}') as { chapter_ids?: string[] }
+    state.extractBodies!.push(parsed)
+    const ids = parsed.chapter_ids || ['b3', 'b4']
+    const queued: Array<{ chapter_id: string; job_id: string; task_id: string }> = []
+    const skipped: Array<{ chapter_id: string; reason: string }> = []
+    for (const id of ids) {
+      if (state.book![id] === 'outlined' || state.book![id] === 'failed') {
+        state.book![id] = 'extracting'
+        state.bookTicks![id] = 0
+        queued.push({ chapter_id: id, job_id: `job_${id}`, task_id: `task_${id}` })
+      } else skipped.push({ chapter_id: id, reason: state.book![id] || 'not_found' })
+    }
+    return ok({ queued, skipped })
+  }
+  if (route === '/study/sets/import' && state.reuse) {
+    return ok({
+      set_id: 'set_book', title: '整本书：小学科学', source_mode: 'book_mixed', reused: true,
+      chapters: bookDetail(state).chapters, task_ids: [],
     })
   }
   if (route === '/study/sets/import') {
@@ -177,9 +245,12 @@ export function respond(profile: MockProfile, method: string, url: string, body:
 export async function installMockApi(
   ctx: BrowserContext,
   profile: MockProfile,
-  opts: { demo?: MockState['demo']; onState?: (s: MockState) => void } = {},
+  opts: { demo?: MockState['demo']; reuse?: boolean; onState?: (s: MockState) => void } = {},
 ): Promise<string[]> {
-  const state: MockState = { calls: [], submitted: false, settled: false, demo: opts.demo ?? 'ok', imported: [] }
+  const state: MockState = {
+    calls: [], submitted: false, settled: false, demo: opts.demo ?? 'ok', imported: [], reuse: opts.reuse ?? false,
+    book: initBook(), bookTicks: {}, extractBodies: [],
+  }
   opts.onState?.(state)
   await ctx.route(`${API_ORIGIN}/**`, async (route: Route) => {
     const req = route.request()

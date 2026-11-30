@@ -133,7 +133,7 @@ test.describe('V4.1 导入页上传引导', () => {
         els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
       )
       expect(clipped).toEqual([])
-      await expect(imp.locator('#guide-hints')).toContainText('一个文件最多 10MB')
+      await expect(imp.locator('#guide-hints')).toContainText('一个文件最多 20MB')
       await expect(imp.locator('.im-kind')).toHaveCount(4)
       await expect(page.locator('.cm-root')).toHaveCount(0)
       await noHorizontalOverflow(page)
@@ -248,8 +248,8 @@ test.describe('V4.1 导入页上传引导', () => {
       await expectInViewport(page, '.im-error')
       await shot(page, `error-badtype-${size.tag}`)
 
-      await material.setInputFiles({ name: '大书.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(11 * 1024 * 1024, 1) })
-      await expect(alert).toContainText('文件太大了（11.0MB）')
+      await material.setInputFiles({ name: '大书.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(21 * 1024 * 1024, 1) })
+      await expect(alert).toContainText('文件太大了（21.0MB）')
       await expectInViewport(page, '.im-error')
       await shot(page, `error-toolarge-${size.tag}`)
 
@@ -270,6 +270,109 @@ test.describe('V4.1 导入页上传引导', () => {
       await expect(alert).toHaveCount(0)
       await expect(imp.getByText('课文.md')).toBeVisible()
       await noHorizontalOverflow(page)
+    })
+  }
+})
+
+test.describe('V4.1 整本书：进度 + 挑章节拆题 + 重复上传', () => {
+  test.beforeEach(async ({ context }) => {
+    await context.addInitScript(LOGIN_INIT_SCRIPT)
+  })
+
+  for (const size of SIZES) {
+    test(`进度卡 → 挑几章（默认前 2 个没拆的）→ 改选 → 拆 → 轮询到拆好 · ${size.tag}`, async ({ page, context }) => {
+      await page.setViewportSize({ width: size.width, height: size.height })
+      let state: MockState | undefined
+      const calls = await installMockApi(context, 'newUser', { onState: (s) => (state = s) })
+      await page.goto('/#/pages/set-detail/index?setId=set_book')
+      const sd = visiblePage(page)
+      const card = sd.locator('.sd-progress')
+      await expect(card.locator('.sd-progress-big')).toHaveText('2 / 6')
+      await expect(card.locator('.sd-progress-detail')).toHaveText('没拆成 1 章 · 还有 3 章没开始')
+      await expect(card.locator('.wb-progress-bar')).toHaveAttribute('style', /width: 33%/)
+      await noHorizontalOverflow(page)
+      await shot(page, `book-progress-${size.tag}`)
+
+      await card.getByText('挑几章来拆题').click()
+      // 可选的 4 章（3 个没拆 + 1 个没拆成）出现勾选框，默认勾前 2 个
+      const checks = sd.locator('.sd-check')
+      await expect(checks).toHaveCount(4)
+      await expect(sd.locator('.sd-check.is-on')).toHaveCount(2)
+      await expect(sd.locator('.sd-check[aria-label="选择 第 3 章 声音"]')).toHaveClass(/is-on/)
+      await expect(sd.locator('.sd-check[aria-label="选择 第 4 章 光"]')).toHaveClass(/is-on/)
+      await expect(sd.locator('.sd-pick-go')).toHaveText('拆选中的 2 章')
+      // 已拆好的章节点了不会被选中、也不会跳走
+      await sd.getByText('第 1 章 水的三态').click()
+      await expect(page).toHaveURL(/set-detail/)
+      // 改选：去掉第 4 章，加上第 6 章（上次没拆成）
+      await sd.getByText('第 4 章 光').click()
+      await sd.getByText('第 6 章 磁铁').click()
+      await expect(sd.locator('.sd-pick-go')).toHaveText('拆选中的 2 章')
+      await expectInViewport(page, '.sd-pick-bar')
+      await shot(page, `book-pick-${size.tag}`)
+      // 取消再进来，恢复默认勾选
+      await sd.locator('.sd-pick-cancel').click()
+      await expect(sd.locator('.sd-check')).toHaveCount(0)
+      await card.getByText('挑几章来拆题').click()
+      await sd.getByText('第 4 章 光').click()
+      await sd.getByText('第 6 章 磁铁').click()
+      await sd.locator('.sd-pick-go').click()
+
+      await expect(card.locator('.sd-progress-notice')).toHaveText('开始拆 2 章啦，拆好一章就能先练一章')
+      expect(state!.extractBodies).toEqual([{ chapter_ids: ['b3', 'b6'] }])
+      await expect(card.locator('.sd-progress-detail')).toContainText(/排队 2 章|正在拆 2 章/)
+      await card.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      await shot(page, `book-extracting-${size.tag}`)
+      // 每 3 秒轮询一次，直到两章都拆好
+      await expect(card.locator('.sd-progress-big')).toHaveText('4 / 6', { timeout: 15_000 })
+      await expect(card.locator('.sd-progress-detail')).toHaveText('还有 2 章没开始')
+      // 目录里刚拆好的两章变成「待确认」，没有停在「解析中」
+      await expect(sd.locator('.wb-chip', { hasText: '解析中' })).toHaveCount(0)
+      await expect(sd.locator('.wb-chip', { hasText: '待确认' })).toHaveCount(3)
+      const polls = calls.filter((c) => c.includes('/sets/set_book/progress')).length
+      expect(polls).toBeGreaterThanOrEqual(3)
+      // 拆好后不再轮询
+      await page.waitForTimeout(3500)
+      expect(calls.filter((c) => c.includes('/sets/set_book/progress')).length).toBe(polls)
+      await card.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      await shot(page, `book-done-${size.tag}`)
+    })
+  }
+
+  test('不勾任何章节时按钮不可用；没有进度接口的学习集安静降级', async ({ page, context }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const calls = await installMockApi(context, 'newUser')
+    await page.goto('/#/pages/set-detail/index?setId=set_book')
+    const sd = visiblePage(page)
+    await sd.getByText('挑几章来拆题').click()
+    await sd.getByText('第 3 章 声音').click()
+    await sd.getByText('第 4 章 光').click()
+    await expect(sd.locator('.sd-pick-go')).toHaveText('先勾选章节')
+    await expect(sd.locator('.sd-pick-go')).toHaveClass(/is-disabled/)
+    expect(calls.some((c) => c.includes('/set_book/extract'))).toBe(false)
+
+    await page.goto('/#/pages/set-detail/index?setId=set_guide')
+    await expect(visiblePage(page).getByText('第 1 章 为什么不只是看懂', { exact: true })).toBeVisible()
+    // 指南有 2 章但 mock 不提供 /progress：安静降级，不出错不显示进度卡
+    await expect(visiblePage(page).locator('.sd-progress')).toHaveCount(0)
+  })
+
+  for (const size of SIZES) {
+    test(`重复上传同一份资料：提示「已直接打开」并进入学习集详情 · ${size.tag}`, async ({ page, context }) => {
+      await page.setViewportSize({ width: size.width, height: size.height })
+      await installMockApi(context, 'newUser', { reuse: true })
+      await page.addInitScript(() => localStorage.setItem('zx_guide_import_v1', JSON.stringify({ data: 1 })))
+      await page.goto('/#/pages/import/index')
+      const imp = visiblePage(page)
+      await imp.locator('input[type="file"]').first().setInputFiles({ name: '科学书.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 x') })
+      await imp.locator('#guide-start').click()
+      await expect(page).toHaveURL(/pages\/set-detail\/index\?setId=set_book&reused=1/)
+      const sd = visiblePage(page)
+      await expect(sd.locator('.sd-notice-text')).toHaveText('这份资料之前传过，已直接打开')
+      await expect(sd.locator('.sd-progress-big')).toHaveText('2 / 6')
+      await shot(page, `reused-${size.tag}`)
+      await sd.locator('.sd-notice-close').click()
+      await expect(sd.locator('.sd-notice')).toHaveCount(0)
     })
   }
 })
