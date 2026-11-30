@@ -11,12 +11,17 @@ import MarkdownView from '../../components/workbench/MarkdownView'
 import IcpFooter from '../../components/IcpFooter'
 import InlineText from '../../components/workbench/InlineText'
 import Crumbs, { navigateCrumb } from '../../components/workbench/Crumbs'
+import { CountUp, usePageEnter } from '../../components/motion'
+import { PageSkeleton } from '../../components/Skeleton'
+import { optimistic } from '../../services/study/optimistic'
 
 /** 分轮复盘：我的作答 + 采分点打勾 + 标准答案 + 原文锚点；可手动标 / 取消重错 */
 export default function RoundReportPage() {
   const roundId = usePageParam('roundId')
   const [report, setReport] = useState<RoundReport | null>(null)
   const [open, setOpen] = useState<Record<string, boolean>>({})
+  const [pendingFlag, setPendingFlag] = useState<Record<string, boolean>>({})
+  const rootRef = usePageEnter<HTMLDivElement>(report !== null)
 
   const load = useCallback(async () => {
     await waitForLogin()
@@ -29,30 +34,40 @@ export default function RoundReportPage() {
 
   useDidShow(() => void load())
 
+  const withFlag = (prev: RoundReport | null, uid: string, flagged: boolean, isError?: boolean): RoundReport | null => {
+    if (!prev) return prev
+    const items = prev.items.map((it) =>
+      it.question_uid === uid
+        ? { ...it, manual_error_flag: flagged, is_error: isError ?? (flagged || it.auto_wrong) }
+        : it,
+    )
+    return { ...prev, items, wrong_count: items.filter((it) => it.is_error).length }
+  }
+
+  // V4.2 乐观切换：先显示「已标重错 ✓」，请求失败退回原状态；同一题在途时不重复提交
   const toggleFlag = async (uid: string, flagged: boolean) => {
+    if (pendingFlag[uid]) return
+    const snapshot = report
+    setPendingFlag((p) => ({ ...p, [uid]: true }))
     try {
-      const res = await flagAnswer(roundId, uid, flagged)
-      setReport((prev) =>
-        prev
-          ? {
-              ...prev,
-              items: prev.items.map((it) =>
-                it.question_uid === uid ? { ...it, manual_error_flag: flagged, is_error: res.is_error } : it,
-              ),
-              wrong_count: prev.items.filter((it) => (it.question_uid === uid ? res.is_error : it.is_error)).length,
-            }
-          : prev,
+      const res = await optimistic(
+        () => setReport((prev) => withFlag(prev, uid, flagged)),
+        () => flagAnswer(roundId, uid, flagged),
+        () => setReport(snapshot),
       )
+      setReport((prev) => withFlag(prev, uid, flagged, res.is_error))
       Taro.showToast({ title: flagged ? '已加入重错复习' : '已取消重错', icon: 'none' })
     } catch (err) {
       Taro.showToast({ title: (err as Error).message, icon: 'none' })
+    } finally {
+      setPendingFlag((p) => ({ ...p, [uid]: false }))
     }
   }
 
   if (!report) {
     return (
-      <View className='zx-rpage wb-page'>
-        <Text className='wb-sub'>加载中…</Text>
+      <View ref={rootRef} className='zx-rpage wb-page'>
+        <PageSkeleton variant='report' />
       </View>
     )
   }
@@ -60,7 +75,7 @@ export default function RoundReportPage() {
   const pct = scorePercent(report.total_score, report.max_score)
 
   return (
-    <View className='zx-rpage wb-page'>
+    <View ref={rootRef} className='zx-rpage wb-page'>
       <Crumbs
         items={[
           { label: '学习集', url: studyUrl.sets(), tab: true },
@@ -77,7 +92,7 @@ export default function RoundReportPage() {
       <View className='wb-card wb-card-hero'>
         <View className='wb-row'>
           <View className='wb-col'>
-            <Text className='wb-big'>{`${pct}%`}</Text>
+            <CountUp className='wb-big' value={pct} suffix='%' />
             <Text className='wb-sub'>{`得分 ${formatScore(report.total_score, report.max_score)} · ${report.wrong_count} 道进入重错复习`}</Text>
           </View>
         </View>

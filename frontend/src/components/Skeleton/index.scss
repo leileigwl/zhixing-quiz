@@ -1,0 +1,56 @@
+/* V4.2 骨架屏（750 设计稿 px）：颜色取画布灰阶，只做透明度呼吸 */
+.zx-skel {
+  display: block;
+  border-radius: 12px;
+  background: var(--surface-soft, #efeff3);
+  animation: zx-skel-breathe 1.2s ease-in-out infinite;
+}
+
+.zx-skel-sm { height: 24px; margin-top: 14px; }
+.zx-skel-md { height: 30px; margin-top: 10px; }
+.zx-skel-lg { height: 36px; margin-top: 18px; }
+.zx-skel-title { height: 44px; margin: 6px 0 5px; border-radius: 16px; }
+.zx-skel-big { height: 76px; border-radius: 18px; }
+
+.zx-skel-card > .zx-skel:first-child { margin-top: 0; }
+
+.zx-skel-row { align-items: center; }
+.zx-skel-row .zx-skel-md { margin-top: 0; }
+
+.zx-skel-dot {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.zx-skel-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.zx-skel-crumbs .zx-skel-sm { margin-top: 0; }
+
+.zx-skel-back {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.zx-skel-hero .zx-skel {
+  background: rgba(24, 25, 30, 0.08);
+}
+
+.zx-skel-btn {
+  height: 88px;
+  border-radius: 999px;
+  margin-bottom: 12px;
+}
+
+@keyframes zx-skel-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}

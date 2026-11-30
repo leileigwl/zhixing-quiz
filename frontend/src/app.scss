@@ -451,6 +451,7 @@ button {
   color: var(--ink-400);
 }
 @import './styles/workbench.scss';
+@import './styles/motion.scss';
 
 /* #ifdef h5 */
 /* V4.2 底部被 Dock / 浏览器工具栏挡住（iPhone 内置浏览器截图反馈）：

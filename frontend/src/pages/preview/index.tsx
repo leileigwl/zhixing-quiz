@@ -22,6 +22,9 @@ import type { ChapterPreview, Granularity } from '../../services/study/types'
 import MarkdownView from '../../components/workbench/MarkdownView'
 import IcpFooter from '../../components/IcpFooter'
 import InlineText from '../../components/workbench/InlineText'
+import { usePageEnter } from '../../components/motion'
+import { SkelCard, SkelLine } from '../../components/Skeleton'
+import { useSubmitLock } from '../../hooks/useSubmitLock'
 import Crumbs from '../../components/workbench/Crumbs'
 
 /** 解析预览确认（Aha moment）：看清系统从资料里抽出了哪些题、采分点与原文锚点，可直接改，确认后入库开练 */
@@ -36,6 +39,8 @@ export default function PreviewPage() {
   const [requirements, setRequirements] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const rootRef = usePageEnter<HTMLDivElement>(preview !== null || !!error)
+  const lock = useSubmitLock()
 
   const load = useCallback(async () => {
     await waitForLogin()
@@ -93,7 +98,7 @@ export default function PreviewPage() {
   const totals = chapterTotals(edits)
 
   return (
-    <View className='zx-rpage wb-page'>
+    <View ref={rootRef} className='zx-rpage wb-page'>
       <Crumbs
         items={[
           { label: '学习集', url: studyUrl.sets(), tab: true },
@@ -103,12 +108,28 @@ export default function PreviewPage() {
       <View className='wb-head'>
         <View className='wb-col'>
           <Text className='wb-eyebrow'>解析预览</Text>
-          <Text className='wb-title'>{preview?.title || '加载中…'}</Text>
+          {preview ? (
+            <Text className='wb-title'>{preview.title}</Text>
+          ) : error ? (
+            <Text className='wb-title'>解析预览</Text>
+          ) : (
+            <View role='status' aria-label='正在加载'>
+              <SkelLine width='58%' size='title' />
+              <SkelLine width='86%' size='sm' />
+            </View>
+          )}
           {status === 'preview' || status === 'ready' ? (
             <Text className='wb-sub'>{`从你的资料里抽出 ${totals.questions} 道题、${totals.points} 个采分点，满分 ${totals.points} 分（每个采分点 1 分）。不对就直接改。`}</Text>
           ) : null}
         </View>
       </View>
+
+      {!preview && !error ? (
+        <>
+          <SkelCard lines={4} tag />
+          <SkelCard lines={4} tag />
+        </>
+      ) : null}
 
       {status === 'failed' || status === 'outlined' ? (
         <View className='wb-card'>
@@ -124,7 +145,14 @@ export default function PreviewPage() {
           </View>
           <Text className='wb-field-label'>补充要求（可选）</Text>
           <Textarea className='wb-textarea' value={requirements} maxlength={300} onInput={(e) => setRequirements(e.detail.value)} />
-          <View className={`wb-btn is-block ${busy ? 'is-disabled' : ''}`} style={{ marginTop: '16px' }} onClick={() => void reExtract()}>
+          <View
+            className={`wb-btn is-block ${busy ? 'is-disabled is-loading' : ''}`}
+            style={{ marginTop: '16px' }}
+            aria-busy={!!busy}
+            onClick={() => {
+              if (!busy) void lock(reExtract)
+            }}
+          >
             <Text>{busy || '重新解析'}</Text>
           </View>
         </View>
@@ -184,7 +212,13 @@ export default function PreviewPage() {
       {error ? <Text className='wb-toast-line'>{error}</Text> : null}
       {status === 'preview' || status === 'ready' ? (
         <View className='wb-sticky-bar'>
-          <View className={`wb-btn is-block ${busy ? 'is-disabled' : ''}`} onClick={() => void confirm()}>
+          <View
+            className={`wb-btn is-block ${busy ? 'is-disabled is-loading' : ''}`}
+            aria-busy={!!busy}
+            onClick={() => {
+              if (!busy) void lock(confirm)
+            }}
+          >
             <Text>{busy || (status === 'ready' ? '保存修改' : '确认入库，开始学习')}</Text>
           </View>
         </View>

@@ -28,6 +28,9 @@ import type { ChapterBrief, ExtractStatus, LearningSetItem, SetProgress } from '
 import IcpFooter from '../../components/IcpFooter'
 import './index.scss'
 import Crumbs, { goTab } from '../../components/workbench/Crumbs'
+import { ProgressFill, usePageEnter, useStaggerIn } from '../../components/motion'
+import { SkelLine, SkelRows } from '../../components/Skeleton'
+import { useSubmitLock } from '../../hooks/useSubmitLock'
 
 const STATUS_CLS: Record<ExtractStatus, string> = {
   outlined: '',
@@ -53,6 +56,9 @@ export default function SetDetailPage() {
   const [submitting, setSubmitting] = useState(false)
   const [notice, setNotice] = useState('')
   const [visible, setVisible] = useState(true)
+  const rootRef = usePageEnter<HTMLDivElement>(data !== null)
+  const listRef = useStaggerIn<HTMLDivElement>(data !== null)
+  const lock = useSubmitLock()
 
   const isBook = (data?.chapters.length || 0) > 1 && !data?.is_starter
 
@@ -113,6 +119,7 @@ export default function SetDetailPage() {
     }
     if (ch.extract_status === 'ready') return go(studyUrl.chapter(ch.chapter_id))
     if (ch.extract_status === 'preview') return go(studyUrl.preview(ch.chapter_id, setId))
+    if (busy) return
     if (ch.extract_status === 'extracting') {
       Taro.showToast({ title: '正在解析，稍等片刻', icon: 'none' })
       return
@@ -147,15 +154,22 @@ export default function SetDetailPage() {
   const pickableCount = chapters.filter((c) => canPick(c.extract_status)).length
 
   return (
-    <View className='zx-rpage wb-page'>
+    <View ref={rootRef} className='zx-rpage wb-page'>
       <Crumbs items={[{ label: '学习集', url: studyUrl.sets(), tab: true }]} />
       <View className='wb-head'>
         <View className='wb-col'>
           {data?.is_starter ? <Text className='wb-eyebrow'>官方指南</Text> : null}
-          <Text className='wb-title'>{data?.title || '加载中…'}</Text>
           {data ? (
-            <Text className='wb-sub'>{`${chapters.length} 章 · ${chapters.filter((c) => c.extract_status === 'ready').length} 章可练`}</Text>
-          ) : null}
+            <>
+              <Text className='wb-title'>{data.title}</Text>
+              <Text className='wb-sub'>{`${chapters.length} 章 · ${chapters.filter((c) => c.extract_status === 'ready').length} 章可练`}</Text>
+            </>
+          ) : (
+            <View role='status' aria-label='正在加载'>
+              <SkelLine width='62%' size='title' />
+              <SkelLine width='36%' size='sm' />
+            </View>
+          )}
         </View>
       </View>
 
@@ -176,7 +190,7 @@ export default function SetDetailPage() {
             <Text className='sd-progress-unit'>章拆好了</Text>
           </View>
           <View className='wb-progress' aria-label={`已拆好 ${progressPercent(progress)}%`}>
-            <View className='wb-progress-bar' style={{ width: `${progressPercent(progress)}%` }} />
+            <ProgressFill className='wb-progress-bar' percent={progressPercent(progress)} />
           </View>
           <Text className='wb-item-meta sd-progress-detail'>{progressDetail(progress)}</Text>
           {notice ? <Text className='sd-progress-notice'>{notice}</Text> : null}
@@ -197,12 +211,20 @@ export default function SetDetailPage() {
         </View>
       ) : null}
 
-      <View className='wb-card' style={{ marginTop: '12px' }}>
+      {data === null ? (
+        <>
+          <View className='zx-skel zx-skel-btn' />
+          <SkelRows rows={3} />
+        </>
+      ) : null}
+
+      {data === null ? null : (
+      <View ref={listRef} className='wb-card' style={{ marginTop: '12px' }}>
         {chapters.map((ch) => (
           <View
             key={ch.chapter_id}
             className={`wb-list-item zx-press ${picking && !canPick(ch.extract_status) ? 'sd-unpickable' : ''}`}
-            onClick={() => void onChapter(ch)}
+            onClick={() => void lock(() => onChapter(ch))}
           >
             {picking && canPick(ch.extract_status) ? (
               <View
@@ -234,6 +256,7 @@ export default function SetDetailPage() {
           </View>
         ))}
       </View>
+      )}
 
       {picking ? (
         <View className='wb-sticky-bar sd-pick-bar'>

@@ -47,6 +47,8 @@ export default defineConfig({
         'src/pages/login/index.tsx',
         'src/pages/demo-ended/**/*.{ts,tsx}',
         'src/components/workbench/Crumbs.tsx',
+        'src/components/motion/**/*.{ts,tsx}',
+        'src/components/Skeleton/**/*.tsx',
         'config/apiBaseUrl.ts',
       ],
       exclude: ['**/*.test.*'],

@@ -12,6 +12,8 @@ import IcpFooter from '../../components/IcpFooter'
 import DemoBanner from '../../components/DemoBanner'
 import LineIcon from '../../components/LineIcon'
 import EmptyState from '../../components/EmptyState'
+import { usePageEnter, useStaggerIn } from '../../components/motion'
+import { SkelRows } from '../../components/Skeleton'
 
 /** Tab 1「今日」：全局 Anki 待复习置顶 + 最近续练 + 快捷导入 + 最近学习集 */
 export default function TodayPage() {
@@ -19,6 +21,9 @@ export default function TodayPage() {
   const [sets, setSets] = useState<LearningSetItem[] | null>(null)
   const [dockVisible, setDockVisible] = useState(true)
   const nickname = getCachedUser()?.nickname || '同学'
+  const rootRef = usePageEnter<HTMLDivElement>(summary !== null || sets !== null)
+  const draftsRef = useStaggerIn<HTMLDivElement>(summary !== null)
+  const setsRef = useStaggerIn<HTMLDivElement>(sets !== null)
 
   const load = useCallback(async () => {
     await waitForLogin()
@@ -43,7 +48,7 @@ export default function TodayPage() {
   const drafts = summary?.recent_drafts ?? []
 
   return (
-    <View className='zx-rpage zx-with-sidenav wb-page'>
+    <View ref={rootRef} className='zx-rpage zx-with-sidenav wb-page'>
       <View className='wb-head'>
         <View className='wb-col'>
           <Text className='wb-eyebrow'>今日</Text>
@@ -83,12 +88,14 @@ export default function TodayPage() {
             <LineIcon name='pen' size={18} />
             <Text>接着练</Text>
           </View>
-          {drafts.length === 0 ? (
+          {summary === null ? (
+            <SkelRows rows={1} />
+          ) : drafts.length === 0 ? (
             <View className='wb-card'>
               <Text className='wb-sub'>没有未交卷的章节。进入任意学习集的章节开始一轮盲答。</Text>
             </View>
           ) : (
-            <View className='wb-card'>
+            <View ref={draftsRef} className='wb-card'>
               {drafts.map((d) => (
                 <View key={d.round_id} className='wb-list-item zx-press' onClick={() => go(studyUrl.chapter(d.chapter_id))}>
                   <View className='wb-col'>
@@ -119,11 +126,13 @@ export default function TodayPage() {
             <LineIcon name='layers' size={18} />
             <Text>最近学习集</Text>
           </View>
-          {sets && sets.length === 0 ? (
+          {sets === null ? (
+            <SkelRows rows={2} />
+          ) : sets.length === 0 ? (
             <EmptyState icon='upload' title='还没有学习集' desc='导入一份资料，就能开始闭卷练习' actionText='去导入' onAction={() => go(studyUrl.importPage())} />
           ) : (
-            <View className='wb-card'>
-              {(sets || []).slice(0, 4).map((s) => (
+            <View ref={setsRef} className='wb-card'>
+              {sets.slice(0, 4).map((s) => (
                 <View key={s.set_id} className='wb-list-item zx-press' onClick={() => go(studyUrl.setDetail(s.set_id))}>
                   <View className='wb-col'>
                     <Text className='wb-item-title'>{s.title}</Text>
@@ -132,7 +141,7 @@ export default function TodayPage() {
                   {s.is_starter ? <Text className='wb-chip is-butter'>官方指南</Text> : null}
                 </View>
               ))}
-              {sets && sets.length > 4 ? (
+              {sets.length > 4 ? (
                 <View className='wb-list-item zx-press' onClick={() => Taro.switchTab({ url: studyUrl.sets() })}>
                   <Text className='wb-item-meta'>{`查看全部 ${sets.length} 个学习集 →`}</Text>
                 </View>

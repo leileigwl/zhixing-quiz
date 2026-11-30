@@ -292,7 +292,7 @@ test.describe('V4.1 整本书：进度 + 挑章节拆题 + 重复上传', () => 
       const card = sd.locator('.sd-progress')
       await expect(card.locator('.sd-progress-big')).toHaveText('2 / 6')
       await expect(card.locator('.sd-progress-detail')).toHaveText('没拆成 1 章 · 还有 3 章没开始')
-      await expect(card.locator('.wb-progress-bar')).toHaveAttribute('style', /width: 33%/)
+      await expect(card.locator('.wb-progress-bar')).toHaveAttribute('style', /scaleX\(0\.33\)/)
       await noHorizontalOverflow(page)
       await shot(page, `book-progress-${size.tag}`)
 
