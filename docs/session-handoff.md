@@ -2,6 +2,8 @@
 
 > 最后更新：2026-11-30 13:05 CST（**V4.0 Slice 1–4 + 1 分制 + MOVEPOP + Agent 层**：分支 `feat/v40-workbench-backend`，仅本地提交，未 push / 未上线）
 
+> 线上现状（main 合入记录）：V3.0 已于 2026-11-26 上线 main `6fa6ccb`（study.leileigwl.cn）；回滚 `cp -a /var/www/zhixing-quiz/h5.bak-20261126-1052/. /var/www/zhixing-quiz/h5/`。V4.0 另起独立部署，不动 study 线上服务。
+
 ## 本轮（2026-11-30 12:42 之后，用户指令）
 - [x] **采分点统一 1 分**：总分 = 采分点个数。`RubricItem.score` 校验器强制 1；文档里的「（2分）」只去掉不采用；模型输出分值忽略；读库时存量旧分值也归一；前端预览去掉分值输入，显示「N 道题、M 个采分点，满分 M 分」。（历史已批改轮次的 answer_records 分数保留原值，不回算。）
 - [x] **UI 回归 V2「MOVEPOP 暖石膏 × 奶油黄 × 雾天蓝 × 黑曜石」**（`docs/02-design/v2-ui-design-system.md`）：token 映射回 V2 值；焦点卡奶油黄、导入卡雾天蓝、主按钮 / Dock 黑曜石、Dock 当前项白色圆底。
