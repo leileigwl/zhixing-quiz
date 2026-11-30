@@ -1,8 +1,20 @@
 # Session handoff：交接清单
 
-> 最后更新：2026-12-01 CST（**V4.1 前端层：上传引导 + 一键体验 + 门头页一屏简介 + 整本书进度**，分支 `feat/v41-upload-guide-demo`）；上一条：V4.1 批改 Prompt 注入护栏（PR #16）、多模型评估（PR #15）、后端层（PR #14）
+> 最后更新：2026-12-01 CST（**V4.1 polish：线上点测 5 个问题修复**，分支 `feat/v41-polish`）；上一条：V4.1 前端层：上传引导 + 一键体验 + 门头页一屏简介 + 整本书进度（PR #17）、V4.1 批改 Prompt 注入护栏（PR #16）、多模型评估（PR #15）、后端层（PR #14）
 
 > 线上现状（main 合入记录）：V3.0 已于 2026-11-26 上线 main `6fa6ccb`（study.leileigwl.cn）；回滚 `cp -a /var/www/zhixing-quiz/h5.bak-20261126-1052/. /var/www/zhixing-quiz/h5/`。V4.0 另起独立部署，不动 study 线上服务。
+
+## V4.1 polish：线上点测问题修复（2026-12-01，分支 `feat/v41-polish`）
+
+> 起因：对 https://zhixing.leileigwl.cn 实际点测发现 5 个问题；用户授权本层直接修（不另做原型），每项带 vitest + Playwright 用例并实际点过、截图（`docs/screenshots/v41/polish/`，手机 390 + 桌面 1280，14 张）。
+
+- [x] **① 「原文依据」显示 `**`**：星号来自锚点 = 讲义原句（示例讲义里的 `**固态的水**`，后端 `best_anchor` 原样取句）。前端新增 `utils/inlineBold.ts` + `InlineText`（成对 `**` → 粗体 Text 片段，不拼 HTML，落单 `**` 不显示），用于解析预览原文依据、复盘页题干 / 标准答案 / 采分点 / 提示、章节工作台题干、Anki 题干 / 标准答案；`safeMarkdown` 高亮先按同样规则格式化锚点再匹配（**之前带星号的锚点点「定位」根本高亮不上**，一并修好）。后端：`best_anchor` 去行首块标记与半个 `**`（仍是讲义子串）；`ExtractedQuestion` / `RubricItem` 的题干 / 标准答案 / 采分点去 `**`（锚点不动）；预览编辑框 `toEditable` 同样去星号。
+- [x] **② 学习集详情没有返回**：新 `components/workbench/Crumbs` +`services/study/crumbs.ts`（纯函数）：「‹ 学习集 › 学习集名 › 章节名」，学习集详情 / 章节工作台 / 复盘页同一套；学习集是 Tab → `switchTab`，页面栈里有同一页 → `navigateBack`，直接打开 → `navigateTo`。复盘页「回到目录」也走它。
+- [x] **③ 示例点两次出现两份**：根因不是 sha256 复用失效——线上 `zhixing_v4` 查到体验账号**预置**的示例学习集 `material_file_id/answer_file_id` 为 NULL，`find_set_by_files` 永远找不到它，第一次点「用示例资料试一试」就建了第二份（普通账号点两次本来就会复用）。修：`demo_service.seed_sample_set` 用与导入页完全相同的字节走 `_ingest_file` 入库并挂上 file_id；`import_set` 遇到字节等于内置示例、却没找到学习集时认领该用户没挂 file_id 的旧示例学习集（`repo.claim_unlinked_sample_set`，覆盖线上已存在的 24h 体验账号）。前端：示例 `reused` → toast + 详情页顶部「示例已经在你的学习集里，直接打开」（`?reused=sample`）；导入加 ref 连点保护。
+- [x] **④ 复盘页按钮条盖字**：按钮条外包 `.wb-sticky-tray`（上方渐隐到画布色、下方 `env(safe-area-inset-bottom)`），按钮条改不透明白底；最后一张卡片后留 `.wb-report-end`；`.wb-sticky-bar` 全局贴底距离加 safe-area。
+- [x] **⑤ 学习集卡片黑色进度条像删除线**：改为浅色雾天蓝轨道（sky-50）+ sky-500 填充 + 标签「已练 N/M 章」+ 百分比，`role=progressbar`；后端 `/study/sets` 新增 `practiced_chapters`（至少完整练过一轮的章节数，向后兼容，旧缓存缺字段按 0）。
+- 闸门（本地）：后端 ruff ✓、pytest（MariaDB 11.8 + Redis）**499 passed, 2 skipped**（新增 `tests/test_v41_polish.py` 9 条）；前端 lint / typecheck ✓、`test:coverage` 29 files / **234 passed**（lines 94.69）、`build:h5` / `build:weapp` ✓、`pnpm e2e` **65 passed**（原 55 + 新 `e2e/v41-polish.spec.ts` 10）。
+- **未实机验证**：iOS Safari 上 safe-area 底托的实际高度；微信小程序端面包屑的 `getCurrentPages().options` 匹配（H5 已验证）。
 
 ## V4.1 上传引导 + 一键体验 + 门头页简介（2026-12-01，分支 `feat/v41-upload-guide-demo`）
 

@@ -63,3 +63,19 @@ export function setSubtitle(ready: number, total: number, errors: number): strin
   if (errors > 0) parts.push(`${errors} 道重错`)
   return parts.join(' · ')
 }
+
+/**
+ * 学习集卡片上的「已练 N/M 章」进度（V4.1 polish）：按「至少完整练过一轮」的章节数算，
+ * 旧后端 / 缓存里没有 practiced_chapters 时按 0 处理（只显示 0/M，不报错）。
+ */
+export function setPracticeProgress(item: { chapter_count: number; practiced_chapters?: number | null }): {
+  done: number
+  total: number
+  percent: number
+  label: string
+} {
+  const total = Math.max(0, item.chapter_count || 0)
+  const done = Math.min(total, Math.max(0, item.practiced_chapters || 0))
+  const percent = total ? Math.round((done / total) * 100) : 0
+  return { done, total, percent, label: `已练 ${done}/${total} 章` }
+}

@@ -21,6 +21,7 @@ import {
 import type { ChapterPreview, Granularity } from '../../services/study/types'
 import MarkdownView from '../../components/workbench/MarkdownView'
 import IcpFooter from '../../components/IcpFooter'
+import InlineText from '../../components/workbench/InlineText'
 
 /** 解析预览确认（Aha moment）：看清系统从资料里抽出了哪些题、采分点与原文锚点，可直接改，确认后入库开练 */
 export default function PreviewPage() {
@@ -153,7 +154,10 @@ export default function PreviewPage() {
                 <Textarea className='wb-textarea' autoHeight value={q.standard_answer} maxlength={20000} onInput={(e) => update(patchQuestion(edits, qi, { standard_answer: e.detail.value }))} />
                 {q.source_anchor ? (
                   <View className='wb-row zx-press' style={{ marginTop: '12px' }} onClick={() => setFocusAnchor(q.source_anchor)}>
-                    <Text className='wb-item-meta'>{`原文依据：${q.source_anchor}`}</Text>
+                    <Text className='wb-item-meta pv-anchor'>
+                      {'原文依据：'}
+                      <InlineText text={q.source_anchor} />
+                    </Text>
                     <Text className='wb-chip is-butter'>定位</Text>
                   </View>
                 ) : null}

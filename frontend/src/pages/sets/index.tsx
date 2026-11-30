@@ -4,12 +4,11 @@ import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
 import { waitForLogin } from '../../services/api'
 import { listSets } from '../../services/study/studyApi'
 import { go, studyUrl } from '../../services/study/routes'
-import { setSubtitle } from '../../services/study/reviewModel'
+import { setPracticeProgress, setSubtitle } from '../../services/study/reviewModel'
 import type { LearningSetItem, SourceMode } from '../../services/study/types'
 import ResponsiveNav from '../../components/ResponsiveNav'
 import IcpFooter from '../../components/IcpFooter'
 import EmptyState from '../../components/EmptyState'
-import ProgressLine from '../../components/workbench/ProgressLine'
 import StatusTag, { type TagTone } from '../../components/workbench/StatusTag'
 
 const MODE_LABEL: Record<SourceMode, { text: string; tone: TagTone }> = {
@@ -64,7 +63,7 @@ export default function SetsPage() {
 
       {(sets || []).map((s) => {
         const mode = MODE_LABEL[s.source_mode] || MODE_LABEL.single_article
-        const pct = s.chapter_count ? Math.round((s.ready_chapters / s.chapter_count) * 100) : 0
+        const practice = setPracticeProgress(s)
         return (
           <View key={s.set_id} className='wb-card zx-press' onClick={() => go(studyUrl.setDetail(s.set_id))}>
             <View className='wb-row'>
@@ -73,8 +72,21 @@ export default function SetsPage() {
             </View>
             <Text className='wb-item-title' style={{ marginTop: '12px' }}>{s.title}</Text>
             <Text className='wb-item-meta'>{setSubtitle(s.ready_chapters, s.chapter_count, 0)}</Text>
-            <View style={{ marginTop: '12px' }}>
-              <ProgressLine percent={pct} />
+            <View className='wb-set-progress'>
+              <View className='wb-set-progress-head'>
+                <Text className='wb-set-progress-label'>{practice.label}</Text>
+                {practice.total ? <Text className='wb-set-progress-pct'>{`${practice.percent}%`}</Text> : null}
+              </View>
+              <View
+                className='wb-set-progress-track'
+                role='progressbar'
+                aria-label={practice.label}
+                aria-valuemin={0}
+                aria-valuemax={practice.total}
+                aria-valuenow={practice.done}
+              >
+                <View className='wb-set-progress-fill' style={{ width: `${practice.percent}%` }} />
+              </View>
             </View>
           </View>
         )

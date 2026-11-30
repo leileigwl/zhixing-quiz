@@ -22,6 +22,8 @@ export interface LearningSetItem {
   is_starter: boolean
   chapter_count: number
   ready_chapters: number
+  /** V4.1 polish：至少完整练过一轮的章节数（旧后端没有） */
+  practiced_chapters?: number
   error_count: number
   last_studied_at: string | null
   created_at: string

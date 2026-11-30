@@ -67,3 +67,18 @@ describe('整本书进度 / 挑章节拆题', () => {
     expect(REUSED_NOTICE).toBe('这份资料之前传过，已直接打开')
   })
 })
+
+describe('reusedNoticeText（V4.1 polish）', () => {
+  it('普通资料 / 示例资料 / 没有参数', async () => {
+    const { reusedNoticeText } = await import('./bookProgress')
+    expect(reusedNoticeText('1')).toBe('这份资料之前传过，已直接打开')
+    expect(reusedNoticeText('sample')).toBe('示例已经在你的学习集里，直接打开')
+    expect(reusedNoticeText('')).toBe('')
+  })
+  it('studyUrl.setDetail 带 reused=sample', async () => {
+    const { studyUrl } = await import('./routes')
+    expect(studyUrl.setDetail('s1', 'sample')).toBe('/pages/set-detail/index?setId=s1&reused=sample')
+    expect(studyUrl.setDetail('s1', true)).toBe('/pages/set-detail/index?setId=s1&reused=1')
+    expect(studyUrl.setDetail('s1')).toBe('/pages/set-detail/index?setId=s1')
+  })
+})

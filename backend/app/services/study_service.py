@@ -49,6 +49,7 @@ from app.services import (
     outline_splitter_service,
     qa_parser_service,
     round_logic,
+    sample_material_service,
     starter_guide_service,
     study_sm2,
 )
@@ -268,6 +269,11 @@ async def import_set(
 
     # V4.1：同一用户重复上传同一份文件（sha256 → 同一 file_id）直接复用已有学习集，不重复切分、不重复调 LLM
     existing = await repo.find_set_by_files(user_id, material_id, answer_id)
+    if existing is None and sample_material_service.is_sample_upload(material[1], answer[1] if answer else None):
+        # 旧版本预置的示例学习集没有挂 file_id：认领它（补上 file_id）而不是再建一份一模一样的
+        existing = await repo.claim_unlinked_sample_set(
+            user_id, sample_material_service.SAMPLE_TITLE, material_id, answer_id
+        )
     if existing is not None:
         return await _reuse_set(user_id, existing, extract=extract, mode=mode, granularity=granularity,
                                 requirements=requirements)
@@ -653,6 +659,7 @@ async def confirm_preview(
 def _set_item(r: dict) -> dict:
     item = {k: v for k, v in r.items() if not k.startswith("_")}
     return {**item, "is_starter": bool(item["is_starter"]), "ready_chapters": int(item["ready_chapters"]),
+            "practiced_chapters": int(item.get("practiced_chapters") or 0),
             "error_count": int(item["error_count"])}
 
 

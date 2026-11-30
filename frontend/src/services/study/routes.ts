@@ -9,8 +9,9 @@ const q = (params: Record<string, string | number | undefined>) =>
 
 export const studyUrl = {
   sets: () => '/pages/sets/index',
-  /** reused：V4.1 重复上传同一份资料时直接打开已有学习集，详情页顶部提示一句 */
-  setDetail: (setId: string, reused?: boolean) => `/pages/set-detail/index?${q({ setId, reused: reused ? 1 : undefined })}`,
+  /** reused：V4.1 重复上传同一份资料时直接打开已有学习集，详情页顶部提示一句（'sample'：示例资料已在） */
+  setDetail: (setId: string, reused?: boolean | 'sample') =>
+    `/pages/set-detail/index?${q({ setId, reused: reused === 'sample' ? 'sample' : reused ? 1 : undefined })}`,
   importPage: () => '/pages/import/index',
   preview: (chapterId: string, setId?: string) => `/pages/preview/index?${q({ chapterId, setId })}`,
   chapter: (chapterId: string) => `/pages/chapter-study/index?${q({ chapterId })}`,

@@ -63,6 +63,15 @@ SAMPLE_ANSWER = """问：水有哪三种状态？各举一个例子。
 """
 
 
+def is_sample_upload(material: bytes, answer: bytes | None) -> bool:
+    """导入的两份文件是否就是内置示例（按字节比对，文件名不参与）。"""
+    return (
+        answer is not None
+        and material == SAMPLE_MATERIAL.encode("utf-8")
+        and answer == SAMPLE_ANSWER.encode("utf-8")
+    )
+
+
 def build_sample_questions() -> list[ExtractedQuestion]:
     """用与导入同一个确定性解析器拆出示例题，并把原文锚点对齐到讲义原句。"""
     questions = qa_parser_service.parse_qa_document(SAMPLE_ANSWER)

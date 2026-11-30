@@ -4,6 +4,7 @@
  * 数据只用于测试，不代表真实用户。
  */
 import type { BrowserContext, Route } from '@playwright/test'
+import { SAMPLE_MATERIAL, SAMPLE_TITLE } from '../../src/services/onboarding/sampleMaterial'
 
 export type MockProfile = 'newUser' | 'withData'
 
@@ -30,6 +31,7 @@ const SET = {
   is_starter: true,
   chapter_count: 2,
   ready_chapters: 1,
+  practiced_chapters: 1,
   error_count: 0,
   last_studied_at: null,
   created_at: '2026-11-30T10:00:00',
@@ -60,6 +62,8 @@ export interface MockState {
   book?: Record<string, string>
   bookTicks?: Record<string, number>
   extractBodies?: unknown[]
+  /** V4.1 polish：示例学习集已经在（体验账号预置），导入示例 → reused */
+  sampleSeeded?: boolean
 }
 
 const BOOK_TITLES = ['第 1 章 水的三态', '第 2 章 空气', '第 3 章 声音', '第 4 章 光', '第 5 章 电', '第 6 章 磁铁']
@@ -102,15 +106,42 @@ function bookProgress(state: MockState) {
 }
 
 
-/** V4.1 示例资料导入后的解析预览（与 frontend/src/services/onboarding/sampleMaterial.ts 的配套答案一致的前两题） */
+/**
+ * V4.1 示例资料导入后的解析预览：讲义就是内置《水的三态变化》全文，锚点是后端 anchor_service.best_anchor
+ * 对这份讲义的真实输出（讲义原句，带 **加粗**）——线上「原文依据」显示星号的问题就是它们。
+ */
+const WATER_QUESTIONS = [
+  { question_uid: 'qw1', order_index: 1, stem: '水有哪三种状态？各举一个例子。', standard_answer: '固态、液态和气态。**固态**的水是冰，液态的水是我们喝的水，气态的水是水蒸气。', source_anchor: '**固态的水**就是冰。', rubrics: [{ id: 'r1', text: '固态，比如冰', score: 1 }, { id: 'r2', text: '液态，比如喝的水', score: 1 }, { id: 'r3', text: '气态，比如水蒸气', score: 1 }] },
+  { question_uid: 'qw2', order_index: 2, stem: '蒸发和沸腾有什么不同？', standard_answer: '**蒸发**在任何温度下都会发生，只在水的表面进行；**沸腾**要把水加热到 100℃（通常的大气压下），水的内部和表面同时剧烈地变成水蒸气。', source_anchor: '另一种是**沸腾**，在通常的大气压下，水加热到 100℃ 时，水的内部和表面同时剧烈地变成水蒸气。', rubrics: [{ id: 'r1', text: '**蒸发**在任何温度下都会发生', score: 1 }, { id: 'r2', text: '蒸发只在水的表面进行', score: 1 }, { id: 'r3', text: '沸腾在 100℃ 时发生，内部和表面同时变成水蒸气', score: 1 }] },
+  { question_uid: 'qw3', order_index: 3, stem: '烧开水时壶嘴冒出的“白气”是水蒸气吗？为什么？', standard_answer: '不是。水蒸气看不见，“白气”是水蒸气遇冷液化成的小水滴。', source_anchor: '烧开水时壶嘴冒出的“白气”也不是水蒸气，而是水蒸气遇冷液化成的小水滴。', rubrics: [{ id: 'r1', text: '不是水蒸气', score: 1 }, { id: 'r2', text: '水蒸气看不见', score: 1 }, { id: 'r3', text: '是水蒸气遇冷液化成的小水滴', score: 1 }] },
+  { question_uid: 'qw4', order_index: 4, stem: '哪些状态变化要吸热？哪些要放热？', standard_answer: '熔化、汽化、升华要吸热；凝固、液化、凝华要放热。', source_anchor: '凝固、液化、凝华要放热。', rubrics: [{ id: 'r1', text: '熔化、汽化、升华要吸热', score: 1 }, { id: 'r2', text: '凝固、液化、凝华要放热', score: 1 }] },
+]
+
 const WATER_PREVIEW = {
-  chapter_id: 'ch_water', title: '示例：水的三态变化', extract_status: 'preview', extract_error: null,
-  handout_markdown: '# 水的三态变化\n\n水有三种状态：**固态、液态和气态**。',
-  questions: [
-    { question_uid: 'qw1', order_index: 1, stem: '水有哪三种状态？各举一个例子。', standard_answer: '固态、液态和气态。', source_anchor: '固态、液态和气态', rubrics: [{ id: 'r1', text: '固态，比如冰', score: 1 }, { id: 'r2', text: '液态，比如喝的水', score: 1 }, { id: 'r3', text: '气态，比如水蒸气', score: 1 }] },
-    { question_uid: 'qw2', order_index: 2, stem: '蒸发和沸腾有什么不同？', standard_answer: '蒸发在任何温度下都会发生。', source_anchor: '水有三种状态', rubrics: [{ id: 'r1', text: '蒸发在任何温度下都会发生', score: 1 }] },
-  ],
-  rubric_total: 4,
+  chapter_id: 'ch_water', title: SAMPLE_TITLE, extract_status: 'preview', extract_error: null,
+  handout_markdown: SAMPLE_MATERIAL,
+  questions: WATER_QUESTIONS.slice(0, 2),
+  rubric_total: 6,
+}
+
+const WATER_SET = {
+  set_id: 'set_water', title: SAMPLE_TITLE, source_mode: 'paired', is_starter: false, chapter_count: 1,
+  ready_chapters: 1, practiced_chapters: 0, error_count: 0, last_studied_at: null, created_at: '2026-12-01T01:00:00',
+}
+
+/** 示例章节一轮复盘：4 道题、2 道进重错（默认展开标准答案 + 原文），页面够长，用来检查底部按钮条不盖字 */
+const WATER_REPORT = {
+  round_id: 'rd_water', chapter_id: 'ch_water', chapter_title: '水的三态变化', set_id: 'set_water', set_title: SAMPLE_TITLE,
+  round_number: 1, mode: 'full', total_score: 6, max_score: 11, wrong_count: 2,
+  items: WATER_QUESTIONS.map((q, i) => {
+    const wrong = i === 1 || i === 3
+    return {
+      ...q, user_answer: wrong ? '不太记得了，好像跟温度有关。' : q.standard_answer.replace(/\*\*/g, ''),
+      score: wrong ? 1 : q.rubrics.length, max_score: q.rubrics.length, grader: 'llm', auto_wrong: wrong,
+      manual_error_flag: false, is_error: wrong,
+      rubric_checks: q.rubrics.map((r, j) => ({ ...r, status: wrong && j > 0 ? 'missed' : 'full', missing_hint: wrong && j > 0 ? `要讲到：**${r.text.replace(/\*\*/g, '')}**` : '' })),
+    }
+  }),
 }
 
 export function respond(profile: MockProfile, method: string, url: string, body: string, state: MockState) {
@@ -148,6 +179,17 @@ export function respond(profile: MockProfile, method: string, url: string, body:
     }
     return ok({ queued, skipped })
   }
+  if (route === '/study/sets/import' && state.sampleSeeded) {
+    return ok({
+      set_id: 'set_water', title: SAMPLE_TITLE, source_mode: 'paired', reused: true,
+      chapters: [{ chapter_id: 'ch_water', order_index: 1, title: '水的三态变化', char_count: 600, extract_status: 'ready' }],
+      task_ids: [],
+    })
+  }
+  if (route === '/study/sets/set_water') {
+    return ok({ ...WATER_SET, chapters: [{ chapter_id: 'ch_water', order_index: 1, title: '水的三态变化', extract_status: 'ready', char_count: 600, question_count: 4, rounds_completed: 1 }] })
+  }
+  if (route === '/study/rounds/rd_water/report') return ok(WATER_REPORT)
   if (route === '/study/sets/import' && state.reuse) {
     return ok({
       set_id: 'set_book', title: '整本书：小学科学', source_mode: 'book_mixed', reused: true,
@@ -171,7 +213,9 @@ export function respond(profile: MockProfile, method: string, url: string, body:
   if (route === '/user/profile') {
     return ok(method === 'PUT' ? null : { id: 1, nickname: '学习者', avatar_url: '', total_xp: 0, quiz_count: 0, correct_count: 0, average_accuracy: 0 })
   }
-  if (route === '/study/sets') return ok({ items: [{ ...SET, error_count: withData ? 1 : 0 }] })
+  if (route === '/study/sets') {
+    return ok({ items: [{ ...SET, error_count: withData ? 1 : 0 }, ...(state.sampleSeeded ? [WATER_SET] : [])] })
+  }
   if (route === '/study/sets/set_guide') return ok({ ...SET, chapters: CHAPTERS })
   if (route === '/study/reviews/summary') {
     return ok({
@@ -245,11 +289,11 @@ export function respond(profile: MockProfile, method: string, url: string, body:
 export async function installMockApi(
   ctx: BrowserContext,
   profile: MockProfile,
-  opts: { demo?: MockState['demo']; reuse?: boolean; onState?: (s: MockState) => void } = {},
+  opts: { demo?: MockState['demo']; reuse?: boolean; sampleSeeded?: boolean; onState?: (s: MockState) => void } = {},
 ): Promise<string[]> {
   const state: MockState = {
     calls: [], submitted: false, settled: false, demo: opts.demo ?? 'ok', imported: [], reuse: opts.reuse ?? false,
-    book: initBook(), bookTicks: {}, extractBodies: [],
+    sampleSeeded: opts.sampleSeeded ?? false, book: initBook(), bookTicks: {}, extractBodies: [],
   }
   opts.onState?.(state)
   await ctx.route(`${API_ORIGIN}/**`, async (route: Route) => {

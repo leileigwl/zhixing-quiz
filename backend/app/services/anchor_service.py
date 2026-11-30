@@ -9,6 +9,8 @@ from app.models.study import RubricCheck, RubricItem
 _SENT_SPLIT = re.compile(r"(?<=[。！？!?；;])|\n+")
 _NOISE = re.compile(r"[\s，,。．.、；;：:！!？?“”\"'（）()《》【】\[\]—\-*#>`]+")
 MIN_ANCHOR_SCORE = 0.25
+# 行首的 Markdown 块标记（标题 / 引用 / 列表序号）：锚点只要句子本身
+_BLOCK_PREFIX = re.compile(r"^(?:#{1,6}\s+|>\s*|[-*+•]\s+|\d{1,3}[.)、]\s+)+")
 
 
 def _bigrams(text: str) -> set[str]:
@@ -26,8 +28,25 @@ def coverage(target: str, source: str) -> float:
     return len(t & _bigrams(source)) / len(t)
 
 
+def clean_anchor_sentence(sentence: str) -> str:
+    """把讲义原句整理成适合展示的锚点，结果仍是原句的子串（前端靠它在讲义里定位高亮）。
+
+    - 去掉行首的标题 / 引用 / 列表标记；
+    - 句子切分可能把一对 ``**加粗**`` 切开，只剩半个 ``**`` 挂在句首 / 句尾时去掉它。
+    成对的 ``**`` 原样保留，由前端按加粗渲染（不会把星号原样显示给用户）。
+    """
+    text = _BLOCK_PREFIX.sub("", sentence.strip())
+    if text.count("**") % 2 == 1:
+        if text.startswith("**"):
+            text = text[2:]
+        elif text.endswith("**"):
+            text = text[:-2]
+    return text.strip()
+
+
 def best_anchor(handout: str, answer: str) -> str:
-    sentences = [s.strip() for s in _SENT_SPLIT.split(handout) if s and s.strip()]
+    sentences = [clean_anchor_sentence(s) for s in _SENT_SPLIT.split(handout) if s and s.strip()]
+    sentences = [s for s in sentences if s]
     best, best_score = "", 0.0
     answer_grams = _bigrams(answer)
     for sentence in sentences:

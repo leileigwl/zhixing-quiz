@@ -4,7 +4,7 @@ import Taro from '@tarojs/taro'
 import { importSet, pollStudyTask } from '../../services/study/studyApi'
 import { replaceTo, studyUrl } from '../../services/study/routes'
 import { GRANULARITY_LABEL } from '../../services/study/reviewModel'
-import { REUSED_NOTICE } from '../../services/study/bookProgress'
+import { REUSED_NOTICE, SAMPLE_REUSED_NOTICE } from '../../services/study/bookProgress'
 import { KB_ACCEPT } from '../../services/knowledgeUpload'
 import { FILE_HINT_LINES, FILE_KINDS, checkFileFriendly, formatSize } from '../../services/onboarding/fileHints'
 import { IMPORT_GUIDE_STEPS, guideReducer, hasSeenGuide, markGuideSeen } from '../../services/onboarding/importGuide'
@@ -81,6 +81,7 @@ export default function ImportPage() {
     else dispatchGuide({ type: 'next' })
   }
   const materialRef = useRef<HTMLInputElement | null>(null)
+  const importing = useRef(false)
   const answerRef = useRef<HTMLInputElement | null>(null)
 
   const pick = (which: 'material' | 'answer') => (e: { target: HTMLInputElement }) => {
@@ -97,16 +98,20 @@ export default function ImportPage() {
     else setAnswer(file)
   }
 
-  const runImport = async (params: Parameters<typeof importSet>[0], firstMessage: string) => {
+  const runImport = async (params: Parameters<typeof importSet>[0], firstMessage: string, isSample = false) => {
+    // 连点保护：state 还没刷新时第二次点击也不会再发一次导入
+    if (importing.current) return
+    importing.current = true
     setError(null)
     setProgress(firstMessage)
     try {
       const result = await importSet(params)
       if (result.reused) {
         // V4.1：同一份资料之前传过 → 后端直接复用已有学习集（不重复拆题、不耗 AI），去详情页看整本书进度
+        // 示例资料（体验账号预置过 / 之前试过）同样直接打开，不再建一份一模一样的
         setProgress('')
-        Taro.showToast({ title: REUSED_NOTICE, icon: 'none', duration: 2500 })
-        replaceTo(studyUrl.setDetail(result.set_id, true))
+        Taro.showToast({ title: isSample ? SAMPLE_REUSED_NOTICE : REUSED_NOTICE, icon: 'none', duration: 2500 })
+        replaceTo(studyUrl.setDetail(result.set_id, isSample ? 'sample' : true))
         return
       }
       const firstTask = result.task_ids[0]
@@ -120,6 +125,8 @@ export default function ImportPage() {
     } catch (err) {
       setError({ title: '没有导入成功', tip: (err as Error).message || '请稍后再试。' })
       setProgress('')
+    } finally {
+      importing.current = false
     }
   }
 
@@ -143,6 +150,7 @@ export default function ImportPage() {
     await runImport(
       { material: files.material, answer: files.answer, title: SAMPLE_TITLE, mode: 'auto', extract: 'first' },
       '正在放入示例资料…',
+      true,
     )
   }
 

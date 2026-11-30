@@ -58,11 +58,22 @@ def _question_rows(questions: list[ExtractedQuestion]) -> list[dict]:
 
 async def seed_sample_set(user_id: int) -> str:
     """预置一份已确认入库（ready）的示例学习集，返回 set_id。"""
+    # 延迟导入：study_service 体量大，避免 auth 路由加载时引入循环依赖
+    from app.services import study_service
+
+    # V4.2 polish：示例讲义 / 答案按与导入页「用示例资料试一试」完全相同的字节入库（sha256 去重），
+    # 预置学习集挂上这两个 file_id，之后再点「用示例资料试一试」命中 find_set_by_files，直接打开而不是再建一份。
+    material_id, _, _ = await study_service._ingest_file(
+        user_id, sample_material_service.SAMPLE_MATERIAL_FILENAME, sample_material_service.SAMPLE_MATERIAL.encode("utf-8")
+    )
+    answer_id, _, _ = await study_service._ingest_file(
+        user_id, sample_material_service.SAMPLE_ANSWER_FILENAME, sample_material_service.SAMPLE_ANSWER.encode("utf-8")
+    )
     set_id = _uid("set")
     chapter_id = _uid("ch")
     await repo.create_set_with_chapters(
         set_id=set_id, user_id=user_id, title=sample_material_service.SAMPLE_TITLE,
-        source_mode="paired", is_starter=False, material_file_id=None, answer_file_id=None,
+        source_mode="paired", is_starter=False, material_file_id=material_id, answer_file_id=answer_id,
         chapters=[{
             "chapter_id": chapter_id, "order_index": 1, "title": "水的三态变化",
             "handout_markdown": sample_material_service.SAMPLE_MATERIAL,

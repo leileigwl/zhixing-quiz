@@ -105,7 +105,7 @@ zhixingkuaishu/
 | 路由 | 方法 | 核心职责与安全/缓存策略 |
 |---|---|---|
 | `/sets` | `GET` | 获取用户学习集列表（含预置《学习方法指南》），返回章节进度与重错统计；V4.1：不带参数时整表返回并走 Redis cache-aside，带 `limit`（+`cursor`）时 keyset 分页返回 `next_cursor` |
-| `/sets/import` | `POST` (multipart) | 上传 1 个或 2 个配对文件（计算 SHA-256 命中去重，单文件 ≤20MB），本地秒级切出目录骨架 `toc` 与章内 token 分块，创建 `learning_set` 与 `learning_chapters`（`outlined`）；按参数对选定章节入 ARQ 低优先级拆题队列。V4.1：同一用户同一文件再次上传直接复用已有学习集（响应 `reused: true`） |
+| `/sets/import` | `POST` (multipart) | 上传 1 个或 2 个配对文件（计算 SHA-256 命中去重，单文件 ≤20MB），本地秒级切出目录骨架 `toc` 与章内 token 分块，创建 `learning_set` 与 `learning_chapters`（`outlined`）；按参数对选定章节入 ARQ 低优先级拆题队列。V4.1：同一用户同一文件再次上传直接复用已有学习集（响应 `reused: true`）；体验账号预置的示例学习集挂着示例讲义 / 答案的 file_id，导入示例同样复用（更早预置、没挂 file_id 的示例学习集按字节比对后认领） |
 | `/sets/{set_id}` | `GET` / `DELETE` | 学习集详情（完整章节目录与各章 `extract_status` / 轮次摘要）/ 级联删除（校验 `user_id`） |
 | `/chapters/{chapter_id}/extract` | `POST` | 对 `outlined` 或 `failed` 章节按指定 `mode / granularity / requirements` 触发 AI 抽取任务，返回 `task_id` |
 | `/tasks/{task_id}` | `GET` | 轮询异步拆解或整章批量批改进度（校验 `user_id` 归属） |

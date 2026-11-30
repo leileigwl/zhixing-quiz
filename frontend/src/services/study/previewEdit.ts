@@ -1,12 +1,19 @@
 /** 解析预览页的本地编辑模型（纯函数）：增删改题目与采分点、提交前校验。 */
+import { stripInlineBold } from '../../utils/inlineBold'
 import type { PreviewQuestion, Rubric } from './types'
 
 export type EditableQuestion = Omit<PreviewQuestion, 'order_index'>
 
+/**
+ * 预览编辑框里放纯文本：题干 / 标准答案 / 采分点去掉 Markdown 加粗星号（编辑框不能显示粗体，留着星号像乱码）。
+ * 原文锚点保持原样——它要和讲义原句逐字对上才能高亮。
+ */
 export function toEditable(questions: PreviewQuestion[]): EditableQuestion[] {
   return questions.map(({ order_index: _o, ...rest }) => ({
     ...rest,
-    rubrics: rest.rubrics.map((r) => ({ ...r })),
+    stem: stripInlineBold(rest.stem),
+    standard_answer: stripInlineBold(rest.standard_answer),
+    rubrics: rest.rubrics.map((r) => ({ ...r, text: stripInlineBold(r.text) })),
   }))
 }
 

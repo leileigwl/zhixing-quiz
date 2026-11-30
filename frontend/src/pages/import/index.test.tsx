@@ -170,6 +170,27 @@ describe('导入页（V4.1 上传引导）', () => {
     expect(pollStudyTask).not.toHaveBeenCalled()
   })
 
+  it('示例已经在学习集里（reused）：提示「示例已经在你的学习集里，直接打开」，连点也只导入一次', async () => {
+    Taro.setStorageSync(IMPORT_GUIDE_KEY, 1)
+    let resolve: (v: unknown) => void = () => undefined
+    importSet.mockImplementation(() => new Promise((r) => (resolve = r)))
+    await renderPage()
+    const btn = screen.getByText('用示例资料试一试')
+    fireEvent.click(btn)
+    fireEvent.click(btn)
+    await act(async () => {
+      resolve({
+        set_id: 'set_seeded', title: SAMPLE_TITLE, source_mode: 'paired', reused: true,
+        chapters: [{ chapter_id: 'ch_s', order_index: 1, title: '水的三态变化', char_count: 900, extract_status: 'ready' }],
+        task_ids: [],
+      })
+    })
+    await waitFor(() => expect(Taro.redirectTo).toHaveBeenCalledWith({ url: '/pages/set-detail/index?setId=set_seeded&reused=sample' }))
+    expect(Taro.showToast).toHaveBeenCalledWith({ title: '示例已经在你的学习集里，直接打开', icon: 'none', duration: 2500 })
+    expect(importSet).toHaveBeenCalledTimes(1)
+    expect(pollStudyTask).not.toHaveBeenCalled()
+  })
+
   it('导入失败时显示后端给的原因', async () => {
     Taro.setStorageSync(IMPORT_GUIDE_KEY, 1)
     importSet.mockRejectedValue(new Error('文件太大了：一个文件最多 20MB，可以分成几份再放进来。'))
