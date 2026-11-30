@@ -20,7 +20,7 @@ import {
   type DraftSyncer,
 } from '../../services/study/draftStore'
 import { taroStorage } from '../../services/study/taroStorage'
-import { go, pageParam, replaceTo, studyUrl } from '../../services/study/routes'
+import { usePageParam, replaceTo, studyUrl } from '../../services/study/routes'
 import { formatScore, progressText } from '../../services/study/reviewModel'
 import type { RoundMode, RoundView, StudyChapter } from '../../services/study/types'
 import MarkdownView from '../../components/workbench/MarkdownView'
@@ -32,7 +32,7 @@ type Stage = 'read' | 'answer'
 
 /** 章节工作台：阶段① 读讲义（不显示答案）→ 阶段② 整章闭卷盲答（自动存草稿）→ 交卷批改 → 复盘 */
 export default function ChapterStudyPage() {
-  const chapterId = pageParam('chapterId')
+  const chapterId = usePageParam('chapterId')
   const [chapter, setChapter] = useState<StudyChapter | null>(null)
   const [rounds, setRounds] = useState<RoundSummary[]>([])
   const [stage, setStage] = useState<Stage>('read')
@@ -214,7 +214,7 @@ export default function ChapterStudyPage() {
               <View className='wb-card'>
                 <Text className='wb-eyebrow'>历史轮次</Text>
                 {completed.map((r) => (
-                  <View key={r.round_id} className='wb-list-item zx-press' onClick={() => go(studyUrl.report(r.round_id))}>
+                  <View key={r.round_id} className='wb-list-item zx-press' onClick={() => replaceTo(studyUrl.report(r.round_id))}>
                     <Text className='wb-col'>{`第 ${r.round_number} 轮 · ${r.mode === 'errors_only' ? '错题' : '全章'}`}</Text>
                     <Text className='wb-chip'>{formatScore(r.total_score ?? 0, r.max_score ?? 0)}</Text>
                     {r.wrong_count ? <Text className='wb-chip is-warn'>{`${r.wrong_count} 错`}</Text> : null}

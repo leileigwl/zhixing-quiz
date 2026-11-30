@@ -15,9 +15,11 @@ export const LOGIN_ROUTE = 'pages/login/index'
 export const LANDING_ROUTE = 'pages/landing/index'
 export const LOGIN_HASH = `#/${LOGIN_ROUTE}`
 export const LANDING_HASH = `#/${LANDING_ROUTE}`
+/** V4.2「体验结束了」：token 已清掉，也必须能直接访问 */
+export const DEMO_ENDED_ROUTE = 'pages/demo-ended/index'
 
 /** 公开页：未登录也能直接访问 */
-export const PUBLIC_ROUTES = [LOGIN_ROUTE, LANDING_ROUTE] as const
+export const PUBLIC_ROUTES = [LOGIN_ROUTE, LANDING_ROUTE, DEMO_ENDED_ROUTE] as const
 
 /** 从 hash 中取出路由（去掉 `#/`、开头斜杠与查询串） */
 export function routeFromHash(hash: string): string {

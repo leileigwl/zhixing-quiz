@@ -14,6 +14,7 @@ import IcpFooter from '../../components/IcpFooter'
 import LineIcon from '../../components/LineIcon'
 import UploadFlow from '../../components/UploadFlow'
 import CoachMarks from '../../components/CoachMarks'
+import Crumbs, { tabParentCrumb } from '../../components/workbench/Crumbs'
 import './index.scss'
 
 const MODES: Array<{ key: ExtractMode; label: string }> = [
@@ -173,6 +174,7 @@ export default function ImportPage() {
 
   return (
     <View className='zx-rpage wb-page'>
+      <Crumbs items={[tabParentCrumb()]} />
       <View className='wb-head'>
         <View className='wb-col'>
           <Text className='wb-eyebrow'>导入资料</Text>

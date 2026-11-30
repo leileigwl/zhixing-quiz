@@ -1,4 +1,5 @@
 /** V4.0 工作台页面路由（纯函数，便于单测与统一参数编码）。 */
+import { useState } from 'react'
 import Taro from '@tarojs/taro'
 
 const q = (params: Record<string, string | number | undefined>) =>
@@ -37,4 +38,14 @@ export function pageParam(name: string): string {
   } catch {
     return raw
   }
+}
+
+/**
+ * 本页的 query 参数，第一次渲染时读一次就固定下来（V4.2）。
+ * 不能每次渲染都读 getCurrentInstance()：navigateBack 回到本页时，React 重新渲染那一刻 Current 可能还指向
+ * 正在卸载的上一页，读到的 setId 是空的 → 学习集详情请求 /sets/ 崩溃、整页空白（复盘页「回到目录」复现）。
+ */
+export function usePageParam(name: string): string {
+  const [value] = useState(() => pageParam(name))
+  return value
 }

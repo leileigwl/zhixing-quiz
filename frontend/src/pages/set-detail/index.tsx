@@ -10,7 +10,7 @@ import {
   getSetProgress,
   pollStudyTask,
 } from '../../services/study/studyApi'
-import { go, pageParam, studyUrl } from '../../services/study/routes'
+import { go, pageParam, usePageParam, studyUrl } from '../../services/study/routes'
 import { EXTRACT_STATUS_LABEL } from '../../services/study/reviewModel'
 import {
   POLL_MS,
@@ -27,7 +27,7 @@ import {
 import type { ChapterBrief, ExtractStatus, LearningSetItem, SetProgress } from '../../services/study/types'
 import IcpFooter from '../../components/IcpFooter'
 import './index.scss'
-import Crumbs from '../../components/workbench/Crumbs'
+import Crumbs, { goTab } from '../../components/workbench/Crumbs'
 
 const STATUS_CLS: Record<ExtractStatus, string> = {
   outlined: '',
@@ -43,7 +43,7 @@ const STATUS_CLS: Record<ExtractStatus, string> = {
  * 重复上传同一份资料时（?reused=1）顶部提示「这份资料之前传过，已直接打开」。
  */
 export default function SetDetailPage() {
-  const setId = pageParam('setId')
+  const setId = usePageParam('setId')
   const [reusedNotice, setReusedNotice] = useState(() => reusedNoticeText(pageParam('reused')))
   const [data, setData] = useState<(LearningSetItem & { chapters: ChapterBrief[] }) | null>(null)
   const [busy, setBusy] = useState<string>('')
@@ -64,7 +64,7 @@ export default function SetDetailPage() {
       const detail = await getSet(setId)
       setData(detail)
       // 旧后端没有 /progress（或返回结构不对）、单章 / 官方指南：不显示进度卡
-      setProgress(detail.chapters.length > 1 && !detail.is_starter && isSetProgress(p) ? p : null)
+      setProgress((detail.chapters?.length || 0) > 1 && !detail.is_starter && isSetProgress(p) ? p : null)
     } catch (err) {
       Taro.showToast({ title: (err as Error).message || '加载失败', icon: 'none' })
     }
@@ -139,7 +139,7 @@ export default function SetDetailPage() {
     })
     if (!res.confirm) return
     await deleteSet(setId)
-    Taro.navigateBack().catch(() => Taro.switchTab({ url: studyUrl.sets() }))
+    goTab(studyUrl.sets(), '学习集')
   }
 
   const chapters = data?.chapters || []

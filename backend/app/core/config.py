@@ -155,6 +155,8 @@ class Settings(BaseSettings):
     wechat_app_id: str = ""
     wechat_app_secret: str = ""
     wechat_subscribe_template_id: str = ""
+    # V4.2：微信订阅消息复习提醒已下线（只保留邮件提醒）；保留开关仅作记录，代码里没有任何微信推送路径。
+    wechat_reminder_enabled: bool = False
 
     # MySQL 8.0
     mysql_host: str = "127.0.0.1"

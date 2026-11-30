@@ -5,6 +5,8 @@ vi.mock('../api', () => ({
   ensureAuthToken: vi.fn(async () => 'tok'),
   ensureLogin: vi.fn(async () => true),
   clearToken: vi.fn(),
+  handleDemoEnded: vi.fn(),
+  DEMO_EXPIRED_CODE: 4015,
 }))
 
 import * as api from '../api'
@@ -196,6 +198,10 @@ describe('studyApi', () => {
     await expect(importSet({ material: new File(['t'], 'a.pdf') })).rejects.toThrow('服务器开小差了')
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     await expect(importSet({ material: new File(['t'], 'a.pdf') })).rejects.toThrow('网络断开了')
+    // V4.2：体验账号结束（4015）→ 去「体验结束了」页，不静默重登
+    fetchMock.mockResolvedValueOnce({ json: async () => ({ code: 4015, message: '体验时间到了', data: null }) })
+    await expect(importSet({ material: new File(['t'], 'a.pdf') })).rejects.toThrow('体验时间到了')
+    expect(api.handleDemoEnded).toHaveBeenCalledTimes(1)
     vi.unstubAllGlobals()
   })
 

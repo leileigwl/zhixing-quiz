@@ -101,7 +101,8 @@ async def get_user_by_id(user_id: int) -> Optional[dict]:
     async with pool.acquire() as conn:
         async with conn.cursor() as cur:
             await cur.execute(
-                "SELECT id, openid, nickname, avatar_url, total_xp, streak_days FROM users WHERE id = %s",
+                "SELECT id, openid, nickname, avatar_url, total_xp, streak_days, email, is_demo, "
+                "demo_expires_at FROM users WHERE id = %s",
                 (user_id,),
             )
             row = await cur.fetchone()
@@ -114,6 +115,9 @@ async def get_user_by_id(user_id: int) -> Optional[dict]:
                 "avatar_url": row[3],
                 "total_xp": row[4],
                 "streak_days": int(row[5] or 0),
+                "email": row[6] or "",
+                "is_demo": bool(row[7]),
+                "demo_expires_at": row[8].isoformat() if row[8] else None,
             }
 
 
@@ -174,3 +178,30 @@ async def create_user_with_email(openid: str, email: str) -> dict:
         "streak_days": 0,
         "email": email,
     }
+
+
+DEMO_NICKNAME = "体验访客"
+
+
+async def upgrade_demo_user(user_id: int, email: str, openid: str) -> Optional[dict]:
+    """V4.2：体验账号原地升级为邮箱账号（绑邮箱、is_demo=0、清到期时间），学习数据都留在原 user_id 下。
+
+    只对 is_demo=1 的行生效（WHERE 双保险）；返回升级后的用户，没升级（不是体验账号 / 已被清理）返回 None。
+    邮箱被并发注册占用时抛 pymysql IntegrityError(1062)，由调用方按「邮箱已有账号」处理。
+    """
+    pool = get_mysql_pool()
+    if pool is None:
+        raise RuntimeError("数据库未初始化")
+    async with pool.acquire() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE users SET email = %s, openid = %s, is_demo = 0, demo_expires_at = NULL, "
+                "nickname = IF(nickname = %s, '学习者', nickname) "
+                "WHERE id = %s AND is_demo = 1",
+                (email, openid, DEMO_NICKNAME, user_id),
+            )
+            changed = cur.rowcount
+        await conn.commit()
+    if not changed:
+        return None
+    return await get_user_by_id(user_id)

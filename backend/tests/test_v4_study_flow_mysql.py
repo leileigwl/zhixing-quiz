@@ -282,7 +282,10 @@ async def test_dedup_and_preferences(mysql_pool):
                 await cur.execute("SELECT COUNT(*) FROM uploaded_files")
                 assert (await cur.fetchone())[0] == 1
         r = await c.put("/api/v1/study/preferences", headers=_headers(), json={"default_granularity": "fine"})
-        assert r.json()["data"] == {"default_granularity": "fine", "review_reminder_enabled": False}
+        assert r.json()["data"] == {
+            "default_granularity": "fine", "review_reminder_enabled": False,
+            "is_demo": False, "reminder_available": True,
+        }
         assert (await c.get("/api/v1/study/preferences", headers=_headers())).json()["data"]["default_granularity"] == "fine"
         bad = await c.post("/api/v1/study/sets/import", headers=_headers(),
                            files={"material": ("a.xlsx", b"x", "application/octet-stream")})
@@ -304,7 +307,10 @@ async def test_review_reminder_once_per_day(mysql_pool, monkeypatch):
     async with await _client() as c:
         await c.get("/api/v1/study/sets", headers=_headers())  # 预置指南
         r = await c.put("/api/v1/study/preferences", headers=_headers(), json={"review_reminder_enabled": True})
-        assert r.json()["data"] == {"default_granularity": "medium", "review_reminder_enabled": True}
+        assert r.json()["data"] == {
+            "default_granularity": "medium", "review_reminder_enabled": True,
+            "is_demo": False, "reminder_available": True,
+        }
         sets = (await c.get("/api/v1/study/sets", headers=_headers())).json()["data"]["items"]
         detail = (await c.get(f"/api/v1/study/sets/{sets[0]['set_id']}", headers=_headers())).json()["data"]
         ch = detail["chapters"][0]["chapter_id"]

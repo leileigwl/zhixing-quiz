@@ -50,6 +50,8 @@ def decode_token(token: str) -> dict:
             options={"require": ["exp", "user_id"]},
         )
     except jwt.ExpiredSignatureError as exc:
+        if _is_demo_token(token):
+            raise AuthenticationError(DEMO_EXPIRED_MESSAGE, AuthenticationError.DEMO_EXPIRED) from exc
         raise AuthenticationError("登录已过期，请重新登录") from exc
     except jwt.InvalidTokenError as exc:
         raise AuthenticationError("无效的登录凭证") from exc
@@ -63,6 +65,23 @@ def decode_token(token: str) -> dict:
         raise AuthenticationError("无效的用户身份信息")
 
     return payload
+
+
+DEMO_EXPIRED_MESSAGE = "体验时间到了，体验账号已经清除"
+
+
+def _is_demo_token(token: str) -> bool:
+    """签名有效（只是过期）的体验账号 token：用来区分「体验结束」与普通登录过期。"""
+    try:
+        payload = jwt.decode(
+            token,
+            get_settings().jwt_secret,
+            algorithms=[ALGORITHM],
+            options={"verify_exp": False},
+        )
+    except jwt.InvalidTokenError:
+        return False
+    return payload.get("demo") is True
 
 
 def _extract_token(request: Request) -> Optional[str]:
@@ -87,6 +106,9 @@ async def get_current_user(request: Request) -> int:
     if get_mysql_pool() is not None:
         user = await user_repository.get_user_by_id(user_id)
         if user is None:
+            if payload.get("demo") is True:
+                # 体验账号已被 worker 清理（到期或手动删除）
+                raise AuthenticationError(DEMO_EXPIRED_MESSAGE, AuthenticationError.DEMO_EXPIRED)
             raise AuthenticationError("用户不存在或登录凭证已失效")
 
     return user_id

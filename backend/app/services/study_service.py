@@ -19,6 +19,7 @@ from app.agent import llm_cache
 from app.core import cache
 from app.core.config import get_settings
 from app.core.exceptions import (
+    AuthorizationError,
     InvalidUploadError,
     KnowledgeBaseError,
     ResourceNotFoundError,
@@ -1248,12 +1249,25 @@ async def get_task(user_id: int, task_id: str) -> dict:
 
 
 async def get_preferences(user_id: int) -> dict:
+    """偏好 + V4.2 能力位：is_demo（体验账号不显示偏好 / 提醒）、reminder_available（只有绑了邮箱的正式账号能开邮件提醒）。
+
+    复习提醒只有邮件一个渠道；微信订阅消息提醒已下线（WECHAT_REMINDER_ENABLED 恒为 false，cron 不会走微信）。
+    """
     return await repo.get_preferences(user_id)
 
 
 async def update_preferences(
     user_id: int, granularity: Optional[str], reminder: Optional[bool]
 ) -> dict:
+    prefs = await repo.get_preferences(user_id)
+    if prefs.get("is_demo"):
+        raise AuthorizationError(
+            "体验账号不能设置偏好和提醒，用邮箱注册后就可以了", AuthorizationError.DEMO_LOCKED
+        )
+    if reminder and not prefs.get("reminder_available"):
+        raise AuthorizationError(
+            "复习提醒会发到邮箱，先用邮箱登录再打开", AuthorizationError.NEEDS_EMAIL
+        )
     if granularity is not None:
         await repo.set_default_granularity(user_id, granularity)
     if reminder is not None:
@@ -1271,6 +1285,7 @@ async def send_due_reminders(now: Optional[datetime] = None) -> int:
     today = now.date()
     settings = get_settings()
     sent = 0
+    # 只走邮件渠道：候选人 SQL 已排除体验账号（is_demo=1）与没有邮箱的账号；微信提醒已下线，不做任何微信推送。
     for row in await repo.list_reminder_candidates(now, today):
         if not await repo.claim_reminder_day(row["user_id"], today):
             continue

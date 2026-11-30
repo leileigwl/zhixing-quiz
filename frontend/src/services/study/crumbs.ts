@@ -1,9 +1,13 @@
 /**
- * 面包屑 / 返回（V4.1 polish）：学习集详情、章节工作台、复盘页顶部统一用同一套「‹ 学习集 › 某学习集 › 某章」。
- * 纯函数决定点了之后怎么走：
- * - Tab 页（学习集）→ switchTab；
- * - 页面栈里正好有这一页（同路由、同参数）→ navigateBack 回去，不在栈上越摞越深；
- * - 否则（分享链接 / 刷新后直接打开）→ navigateTo 新开。
+ * 面包屑 / 返回（V4.1 polish，V4.2 重写导航规则）：所有子页面顶部同一套「‹ 学习集 › 某学习集 › 某章」。
+ * 纯函数决定点了之后怎么走，原则是「页面栈 / 浏览器历史只减不增」：
+ * - 目标页已经在页面栈里（同路由、同参数；Tab 页只看路由）→ navigateBack 回去（浏览器历史同步弹出，
+ *   之后按系统返回键不会回到刚离开的页面，也不会原地打转）；
+ * - 目标是 Tab 页但不在栈里（分享链接 / 刷新后直接打开）→ switchTab；
+ * - 其他不在栈里的上级页 → redirectTo 替换当前页（不再 navigateTo 往上摞一层）。
+ *
+ * V4.2 修复：Taro H5 的 getCurrentPages() 里 options 不带 query，参数只在 path 的 ?a=b 里；
+ * 之前按 options 比较永远对不上，「回到目录」于是又 navigateTo 了一层，返回键要按很多次。
  */
 export interface Crumb {
   label: string
@@ -18,7 +22,7 @@ export interface StackPage {
   params?: Record<string, string | undefined>
 }
 
-export type CrumbNav = { kind: 'tab'; url: string } | { kind: 'back'; delta: number } | { kind: 'go'; url: string }
+export type CrumbNav = { kind: 'tab'; url: string } | { kind: 'back'; delta: number } | { kind: 'replace'; url: string }
 
 function splitUrl(url: string): { path: string; params: Record<string, string> } {
   const [rawPath, query = ''] = url.split('?')
@@ -41,14 +45,30 @@ export function samePage(url: string, page: StackPage): boolean {
   return Object.entries(target.params).every(([k, v]) => params[k] === v)
 }
 
+function routeOf(path: string): string {
+  return path.replace(/^\/+/, '').split('?')[0]
+}
+
 /** stack：当前页面栈（最后一项是当前页） */
 export function crumbNav(target: Crumb, stack: StackPage[]): CrumbNav | null {
   if (!target.url) return null
-  if (target.tab) return { kind: 'tab', url: target.url }
+  const targetRoute = routeOf(target.url)
   for (let i = stack.length - 2; i >= 0; i -= 1) {
-    if (samePage(target.url, stack[i])) return { kind: 'back', delta: stack.length - 1 - i }
+    const hit = target.tab ? routeOf(stack[i].route) === targetRoute : samePage(target.url, stack[i])
+    if (hit) return { kind: 'back', delta: stack.length - 1 - i }
   }
-  return { kind: 'go', url: target.url }
+  if (target.tab) return { kind: 'tab', url: target.url }
+  return { kind: 'replace', url: target.url }
+}
+
+/** Taro 页面对象 → StackPage：H5 的参数在 path 的 query 里，小程序在 options 里，两边合并 */
+export function toStackPage(page: { route?: string; path?: string; options?: Record<string, string>; $taroParams?: Record<string, string> }): StackPage {
+  const raw = page.path || page.route || ''
+  const { path, params } = splitUrl(raw.startsWith('/') ? raw : `/${raw}`)
+  return {
+    route: page.route ? routeOf(page.route) : path,
+    params: { ...params, ...(page.$taroParams || {}), ...(page.options || {}) },
+  }
 }
 
 /** 「‹ 返回」指向的上一级：最后一个可点的面包屑 */

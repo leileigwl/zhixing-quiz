@@ -1,0 +1,17 @@
+/* V4.2「我的」：体验账号的「注册后可设置提醒和偏好」卡片（奶油黄，和体验横幅同一家族） */
+.pf-register {
+  margin-top: 24px;
+  background: var(--butter-50);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.pf-register-sub {
+  line-height: 1.6;
+}
+
+.pf-register-btn {
+  margin-top: 12px;
+}

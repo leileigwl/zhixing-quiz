@@ -26,18 +26,36 @@ class ContentFilterError(Exception):
 
 
 class AuthenticationError(Exception):
-    """身份认证失败"""
+    """身份认证失败（HTTP 401）。
 
-    def __init__(self, message: str = "未登录或登录已过期"):
+    code 默认 4010（前端会尝试静默重登）；V4.2：体验账号到期 / 已被清理用 4015（DEMO_EXPIRED），
+    前端据此跳「体验结束了」页，而不是普通登录页。
+    """
+
+    DEFAULT = 4010
+    DEMO_EXPIRED = 4015
+
+    def __init__(self, message: str = "未登录或登录已过期", code: int = DEFAULT):
         self.message = message
+        self.code = code
         super().__init__(self.message)
 
 
 class AuthorizationError(Exception):
-    """无权访问资源"""
+    """无权访问资源（HTTP 403）。
 
-    def __init__(self, message: str = "无权访问该资源"):
+    code 默认 4003；V4.2 新增：4031 体验账号不能改偏好 / 提醒（DEMO_LOCKED），
+    4032 只有体验账号才能「升级」（NOT_DEMO），4033 没绑邮箱不能开邮件提醒（NEEDS_EMAIL）。
+    """
+
+    DEFAULT = 4003
+    DEMO_LOCKED = 4031
+    NOT_DEMO = 4032
+    NEEDS_EMAIL = 4033
+
+    def __init__(self, message: str = "无权访问该资源", code: int = DEFAULT):
         self.message = message
+        self.code = code
         super().__init__(self.message)
 
 

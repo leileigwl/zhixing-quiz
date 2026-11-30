@@ -45,6 +45,8 @@ export default defineConfig({
         'src/components/CoachMarks/**/*.tsx',
         'src/components/DemoBanner/**/*.tsx',
         'src/pages/login/index.tsx',
+        'src/pages/demo-ended/**/*.{ts,tsx}',
+        'src/components/workbench/Crumbs.tsx',
         'config/apiBaseUrl.ts',
       ],
       exclude: ['**/*.test.*'],

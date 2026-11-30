@@ -1,0 +1,103 @@
+/* V4.2「体验结束了」：MOVEPOP 白卡 + 奶油黄徽标，一屏读完（750 设计稿 px） */
+.de-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-top: 64px;
+  padding-bottom: calc(64px + env(safe-area-inset-bottom));
+}
+
+.de-card {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 48px 40px 40px;
+  border-radius: 48px;
+  background: var(--surface-card);
+  box-shadow: 0 24px 60px -32px rgba(24, 25, 30, 0.28);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
+.de-badge {
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: var(--butter-50);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 52px;
+  margin-bottom: 28px;
+}
+
+.de-title {
+  font-size: 48px;
+  font-weight: 750;
+  line-height: 1.25;
+  color: var(--ink-900);
+}
+
+.de-lead {
+  margin-top: 16px;
+  font-size: 28px;
+  line-height: 1.7;
+  color: var(--ink-600);
+}
+
+.de-keep {
+  margin: 32px 0 36px;
+  padding: 28px 28px 12px;
+  border-radius: 32px;
+  background: var(--sky-50);
+}
+
+.de-keep-title {
+  display: block;
+  font-size: 27px;
+  font-weight: 700;
+  color: var(--ink-900);
+  margin-bottom: 16px;
+}
+
+.de-keep-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 18px;
+}
+
+.de-keep-icon {
+  font-size: 32px;
+  line-height: 1.4;
+}
+
+.de-keep-text {
+  flex: 1;
+  font-size: 28px;
+  line-height: 1.6;
+  color: var(--ink-800, var(--ink-900));
+}
+
+.de-secondary {
+  margin-top: 20px;
+}
+
+.de-error {
+  display: block;
+  margin-top: 16px;
+  font-size: 24px;
+  color: var(--warn-red);
+  text-align: center;
+}
+
+.de-note {
+  display: block;
+  margin-top: 24px;
+  font-size: 23px;
+  line-height: 1.6;
+  color: var(--ink-500);
+  text-align: center;
+}

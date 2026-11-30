@@ -3,7 +3,10 @@ import { Image, Input, Text, View } from '@tarojs/components'
 import { Switch } from '@nutui/nutui-react-taro'
 import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
 import {
+  ApiError,
+  DEMO_LOCKED_CODE,
   getCachedUser,
+  getDemoSession,
   getLoginEmail,
   getUserProfile,
   logout,
@@ -19,10 +22,12 @@ import { GRANULARITY_LABEL } from '../../services/study/reviewModel'
 import type { Granularity, ReviewSummary } from '../../services/study/types'
 import ResponsiveNav from '../../components/ResponsiveNav'
 import IcpFooter from '../../components/IcpFooter'
-import DemoBanner from '../../components/DemoBanner'
+import DemoBanner, { goUpgrade } from '../../components/DemoBanner'
 import LineIcon from '../../components/LineIcon'
+import { profileSections } from '../../services/study/profileSections'
+import './index.scss'
 
-/** Tab 3「我的」：账号（头像 / 昵称 / 退出）+ 重错池总览 + 工作台偏好（默认颗粒度、复习提醒）+ AI 接口预留 */
+/** Tab 3「我的」：账号（头像 / 昵称 / 退出）+ 重错池总览 + 工作台偏好（默认颗粒度、邮件复习提醒）+ AI 接口预留 */
 export default function ProfilePage() {
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [summary, setSummary] = useState<ReviewSummary | null>(null)
@@ -30,8 +35,12 @@ export default function ProfilePage() {
   const [reminder, setReminder] = useState(false)
   const [nickname, setNickname] = useState('')
   const [dockVisible, setDockVisible] = useState(true)
+  // 先按本机体验记录判断（避免先闪出偏好再消失），拿到 /user/profile、/study/preferences 后以后端为准
+  const [isDemo, setIsDemo] = useState(() => Boolean(getDemoSession()))
+  const [reminderAvailable, setReminderAvailable] = useState(() => Boolean(getLoginEmail()))
   const fileRef = useRef<HTMLInputElement | null>(null)
   const email = getLoginEmail()
+  const sections = profileSections({ isDemo, reminderAvailable })
 
   const load = useCallback(async () => {
     await waitForLogin()
@@ -43,11 +52,14 @@ export default function ProfilePage() {
     if (p) {
       setProfile(p)
       setNickname(p.nickname)
+      if (typeof p.is_demo === 'boolean') setIsDemo(p.is_demo)
     }
     if (s) setSummary(s)
     if (prefs) {
       setGranularity(prefs.default_granularity)
       setReminder(prefs.review_reminder_enabled)
+      if (typeof prefs.is_demo === 'boolean') setIsDemo(prefs.is_demo)
+      if (typeof prefs.reminder_available === 'boolean') setReminderAvailable(prefs.reminder_available)
     }
   }, [])
 
@@ -97,12 +109,17 @@ export default function ProfilePage() {
       setGranularity(res.default_granularity)
       setReminder(res.review_reminder_enabled)
     } catch (err) {
+      if (err instanceof ApiError && err.code === DEMO_LOCKED_CODE) setIsDemo(true)
       Taro.showToast({ title: (err as Error).message, icon: 'none' })
     }
   }
 
   const onLogout = async () => {
-    const res = await Taro.showModal({ title: '退出登录', content: '退出后需要重新用邮箱验证码登录。', confirmText: '退出' })
+    const res = await Taro.showModal(
+      isDemo
+        ? { title: '退出体验', content: '退出后这个体验账号就回不来了，里面的学习集也会清除。想留着就先用邮箱注册。', confirmText: '退出' }
+        : { title: '退出登录', content: '退出后需要重新用邮箱验证码登录。', confirmText: '退出' },
+    )
     if (res.confirm) logout()
   }
 
@@ -165,39 +182,55 @@ export default function ProfilePage() {
         </View>
 
         <View className='wb-col'>
-          <View className='wb-section-title'>
-            <LineIcon name='layers' size={18} />
-            <Text>工作台偏好</Text>
-          </View>
-          <View className='wb-card'>
-            <Text className='wb-field-label'>纯文章默认拆题颗粒度</Text>
-            <View className='wb-segment'>
-              {(Object.keys(GRANULARITY_LABEL) as Granularity[]).map((g) => (
-                <View key={g} className={`wb-seg-item ${granularity === g ? 'is-active' : ''}`} onClick={() => void savePrefs({ granularity: g })}>
-                  <Text>{GRANULARITY_LABEL[g].split(' · ')[0]}</Text>
+          {sections.registerCard ? (
+            <View className='wb-card pf-register' role='region' aria-label='注册后可设置提醒和偏好'>
+              <Text className='wb-item-title'>注册后可设置提醒和偏好</Text>
+              <Text className='wb-item-meta pf-register-sub'>体验账号没有邮箱，提醒发不出去。用邮箱注册后，体验时的学习集也会一起留下。</Text>
+              <View className='wb-btn is-light is-small pf-register-btn' onClick={goUpgrade}>
+                <Text>用邮箱注册</Text>
+              </View>
+            </View>
+          ) : null}
+
+          {sections.preferences ? (
+            <>
+              <View className='wb-section-title'>
+                <LineIcon name='layers' size={18} />
+                <Text>工作台偏好</Text>
+              </View>
+              <View className='wb-card'>
+                <Text className='wb-field-label'>纯文章默认拆题颗粒度</Text>
+                <View className='wb-segment'>
+                  {(Object.keys(GRANULARITY_LABEL) as Granularity[]).map((g) => (
+                    <View key={g} className={`wb-seg-item ${granularity === g ? 'is-active' : ''}`} onClick={() => void savePrefs({ granularity: g })}>
+                      <Text>{GRANULARITY_LABEL[g].split(' · ')[0]}</Text>
+                    </View>
+                  ))}
                 </View>
-              ))}
-            </View>
-            <Text className='wb-item-meta'>{GRANULARITY_LABEL[granularity]}</Text>
-            <View className='wb-list-item'>
-              <View className='wb-col'>
-                <Text className='wb-item-title'>每日复习邮件提醒</Text>
-                <Text className='wb-item-meta'>每天 8 点，有到期重错题时发一封，只写题数不写答案</Text>
+                <Text className='wb-item-meta'>{GRANULARITY_LABEL[granularity]}</Text>
+                {sections.emailReminder ? (
+                  <View className='wb-list-item'>
+                    <View className='wb-col'>
+                      <Text className='wb-item-title'>每日复习邮件提醒</Text>
+                      <Text className='wb-item-meta'>每天 8 点，有到期重错题时发一封，只写题数不写答案</Text>
+                    </View>
+                    <Switch checked={reminder} onChange={(value) => void savePrefs({ reminder: value })} />
+                  </View>
+                ) : null}
+                <View className='wb-list-item'>
+                  <View className='wb-col'>
+                    <Text className='wb-item-title'>自定义 AI 接口</Text>
+                    <Text className='wb-item-meta'>即将开放：接入你自己的模型来拆题和批改</Text>
+                  </View>
+                  <Text className='wb-chip'>预留</Text>
+                </View>
               </View>
-              <Switch checked={reminder} onChange={(value) => void savePrefs({ reminder: value })} />
-            </View>
-            <View className='wb-list-item'>
-              <View className='wb-col'>
-                <Text className='wb-item-title'>自定义 AI 接口</Text>
-                <Text className='wb-item-meta'>即将开放：接入你自己的模型来拆题和批改</Text>
-              </View>
-              <Text className='wb-chip'>预留</Text>
-            </View>
-          </View>
+            </>
+          ) : null}
 
           {process.env.TARO_ENV === 'h5' ? (
             <View className='wb-btn is-ghost is-block' onClick={() => void onLogout()}>
-              <Text>退出登录</Text>
+              <Text>{isDemo ? '退出体验' : '退出登录'}</Text>
             </View>
           ) : null}
         </View>

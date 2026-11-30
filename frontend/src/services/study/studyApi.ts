@@ -1,5 +1,5 @@
 /** V4.0 学习工作台接口封装（/api/v1/study/*）。 */
-import { ensureAuthToken, ensureLogin, clearToken, request } from '../api'
+import { ensureAuthToken, ensureLogin, clearToken, handleDemoEnded, request, DEMO_EXPIRED_CODE } from '../api'
 import { friendlyHttpError } from '../onboarding/fileHints'
 import type {
   ChapterPreview,
@@ -75,6 +75,10 @@ export async function importSet(params: ImportParams, _retried = false): Promise
   } catch {
     // 网关直接拦下（如 nginx 413 文件过大、502）时没有 JSON 业务码
     throw new Error(friendlyHttpError(resp.status))
+  }
+  if (body.code === DEMO_EXPIRED_CODE) {
+    handleDemoEnded()
+    throw new Error(body.message || '体验已经结束了')
   }
   if (body.code === 4010) {
     if (!_retried && (await ensureLogin(true))) return importSet(params, true)
@@ -166,6 +170,10 @@ export const getReviewSummary = () => request<ReviewSummary>(`${S}/reviews/summa
 export interface StudyPreferences {
   default_granularity: Granularity
   review_reminder_enabled: boolean
+  /** V4.2：体验账号（不显示偏好 / 提醒，后端也拒绝修改） */
+  is_demo?: boolean
+  /** V4.2：只有绑了邮箱的正式账号能开邮件复习提醒（旧后端不返回时按「有登录邮箱」判断） */
+  reminder_available?: boolean
 }
 
 export const getPreferences = () => request<StudyPreferences>(`${S}/preferences`)
