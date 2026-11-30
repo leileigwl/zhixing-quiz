@@ -16,11 +16,17 @@ from app.repositories import user_repository
 ALGORITHM = "HS256"
 
 
-def create_token(user_id: int, openid: str) -> str:
-    """签发访问 JWT Token（含签发时间、过期时间与 token_type）。"""
+def create_token(
+    user_id: int, openid: str, *, expire_minutes: Optional[int] = None, demo: bool = False
+) -> str:
+    """签发访问 JWT Token（含签发时间、过期时间与 token_type）。
+
+    expire_minutes：覆盖默认有效期（体验账号用账号自身的存活时长，账号删除前 token 就过期）。
+    """
     settings = get_settings()
     now = datetime.now(timezone.utc)
-    expire = now + timedelta(minutes=settings.jwt_expire_minutes)
+    minutes = expire_minutes if expire_minutes and expire_minutes > 0 else settings.jwt_expire_minutes
+    expire = now + timedelta(minutes=minutes)
     payload = {
         "user_id": user_id,
         "openid": openid,
@@ -28,6 +34,8 @@ def create_token(user_id: int, openid: str) -> str:
         "iat": now,
         "exp": expire,
     }
+    if demo:
+        payload["demo"] = True
     return jwt.encode(payload, settings.jwt_secret, algorithm=ALGORITHM)
 
 

@@ -59,6 +59,13 @@ async def cron_study_review_reminders(ctx: dict) -> int:
     return await study_service.send_due_reminders()
 
 
+async def cron_demo_cleanup(ctx: dict) -> int:
+    """V4.1：每 30 分钟删除到期的一键体验账号（级联删除学习数据与上传文件）。"""
+    from app.services import demo_service
+
+    return await demo_service.purge_expired_demo_users()
+
+
 class WorkerSettings:
     functions = [
         job_study_extract,
@@ -67,6 +74,7 @@ class WorkerSettings:
     cron_jobs = [
         # 容器 TZ=Asia/Shanghai（Dockerfile），arq cron 按本地时间触发
         cron(cron_study_review_reminders, hour=8, minute=0, second=0, run_at_startup=False),
+        cron(cron_demo_cleanup, minute={0, 30}, second=0, run_at_startup=True),
     ]
     on_startup = startup
     on_shutdown = shutdown

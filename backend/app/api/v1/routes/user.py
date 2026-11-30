@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, File, UploadFile
 from app.core.auth import get_current_user
 from app.models.common import ApiResponse
 from app.models.user import DevLoginRequest, LoginRequest, UpdateProfileRequest
-from app.services import avatar_service, user_service
+from app.services import avatar_service, demo_service, user_service
 
 router = APIRouter(prefix="/user", tags=["user"])
 
@@ -45,6 +45,8 @@ async def upload_avatar(
     user_id: int = Depends(get_current_user),
 ):
     """上传头像图片（multipart，字段名 file）；返回新的 avatar_url 并已写回档案。"""
+    # 体验账号不能上传头像：头像是公开可访问的静态文件，临时账号不应往站点上放图片
+    await demo_service.ensure_not_demo(user_id, "上传头像")
     # 多读 1 字节即可判断是否超限，避免把超大文件整个读进内存
     data = await file.read(avatar_service.AVATAR_MAX_BYTES + 1)
     url = await avatar_service.upload_avatar(user_id, data)

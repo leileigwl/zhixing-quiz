@@ -37,6 +37,14 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 43200  # 30 天
     allow_dev_login: bool = True
 
+    # V4.1「一键体验」：每次点击新建一个隔离的临时体验账号（is_demo=1），到期由 worker 清理。
+    # 默认关闭；部署时 DEMO_LOGIN_ENABLED=true 开启。体验账号的 JWT 与账号同时过期。
+    demo_login_enabled: bool = False
+    demo_user_ttl_hours: int = 24
+    demo_login_ip_hourly_limit: int = 5
+    demo_login_global_hourly_limit: int = 300
+    demo_llm_daily_call_limit: int = 20
+
     # 邮箱验证码登录（H5 主登录通道）：通用 SMTP，切换阿里云 DirectMail 等服务商只需改环境变量
     # SMTP_ENABLED=false 可一键关闭真实发信（开发/测试回落到日志打印，生产接口返回 503）
     smtp_enabled: bool = True

@@ -229,11 +229,15 @@ COLUMN_MIGRATIONS: Final[list[tuple[str, str, str]]] = [
     ("users", "starter_seeded", "TINYINT(1) NOT NULL DEFAULT 0"),
     ("users", "review_reminder_enabled", "TINYINT(1) NOT NULL DEFAULT 0"),
     ("users", "last_review_reminder_date", "DATE NULL"),
+    # V4.1 一键体验：临时账号标记与到期时间（到期后 worker 连同学习数据级联删除）
+    ("users", "is_demo", "TINYINT(1) NOT NULL DEFAULT 0"),
+    ("users", "demo_expires_at", "DATETIME NULL"),
 ]
 
 # 幂等补充存量表索引：(表, 索引名, 索引定义)；须排在 COLUMN_MIGRATIONS 之后执行
 INDEX_MIGRATIONS: Final[list[tuple[str, str, str]]] = [
     ("users", "uk_users_email", "UNIQUE KEY `uk_users_email` (`email`)"),
+    ("users", "idx_users_demo_expiry", "KEY `idx_users_demo_expiry` (`is_demo`, `demo_expires_at`)"),
 ]
 
 
