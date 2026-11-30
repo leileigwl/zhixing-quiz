@@ -1,0 +1,67 @@
+# 知行快刷 V4 独立实例（https://zhixing.leileigwl.cn）—— 只有 api + worker 两个容器
+#
+# 与 V3 线上（study.leileigwl.cn，项目 zhixing-quiz-prod）的关系：
+#   - 复用 V3 的 MySQL / Redis 容器（加入外部网络 zhixing-quiz-prod_default），不新增 mysql/redis/chroma；
+#   - 独立数据库 zhixing_v4 + 专用 MySQL 用户（只对该库有权限），独立 Redis db（/3），
+#     ARQ 默认队列键 arq:queue 落在 db3，V3 worker（db0）永远取不到 V4 的任务；
+#   - 服务名用 v4-api / v4-worker，避免在 V3 网络上注册 api / worker 同名 DNS 别名；
+#   - API 只绑 127.0.0.1:8020，由宿主机 Nginx 反代。
+#
+# 用法（deploy-v4.sh 已封装）：
+#   V4_HOME=/opt/zhixing-v4 docker compose -f deploy/v4/docker-compose.v4.yml -p zhixing-v4 up -d --no-build
+# 密钥文件（只在服务器，chmod 600，绝不提交）：
+#   $V4_HOME/backend.env      应用配置（JWT / SMTP / MySQL 账号等）
+#   $V4_HOME/llm-secrets.env  LLM_API_KEY / LLM_BASE_URL / LLM_MODEL / LLM_EXTRA_BODY
+
+name: zhixing-v4
+
+x-v4-env: &v4-env
+  MYSQL_HOST: ${V4_MYSQL_HOST:-zhixing-quiz-prod-mysql-1}
+  MYSQL_PORT: "3306"
+  REDIS_URL: redis://${V4_REDIS_HOST:-zhixing-quiz-prod-redis-1}:6379/${V4_REDIS_DB:-3}
+  KB_UPLOAD_DIR: /app/data/uploads
+  LOCAL_IMAGE_DIR: /app/data/static/quiz-images
+
+x-v4-env-files: &v4-env-files
+  - ${V4_HOME:-/opt/zhixing-v4}/backend.env
+  - ${V4_HOME:-/opt/zhixing-v4}/llm-secrets.env
+
+services:
+  v4-api:
+    image: zhixing-v4-backend:${V4_IMAGE_TAG:-prod}
+    restart: unless-stopped
+    env_file: *v4-env-files
+    environment:
+      <<: *v4-env
+      UVICORN_WORKERS: "1"
+    ports:
+      - "127.0.0.1:${V4_API_PORT:-8020}:8000"
+    volumes:
+      - uploads:/app/data/uploads
+      - quiz_images:/app/data/static/quiz-images
+    mem_limit: 384m
+    networks: [prod]
+
+  v4-worker:
+    image: zhixing-v4-backend:${V4_IMAGE_TAG:-prod}
+    restart: unless-stopped
+    command: ["arq", "app.workers.arq_worker.WorkerSettings"]
+    env_file: *v4-env-files
+    environment:
+      <<: *v4-env
+    volumes:
+      - uploads:/app/data/uploads
+      - quiz_images:/app/data/static/quiz-images
+    mem_limit: 320m
+    healthcheck:
+      disable: true
+    networks: [prod]
+
+networks:
+  prod:
+    name: ${V4_DOCKER_NETWORK:-zhixing-quiz-prod_default}
+    external: true
+
+volumes:
+  uploads:
+  quiz_images:

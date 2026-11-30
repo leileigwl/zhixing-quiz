@@ -4,6 +4,13 @@
 
 > 线上现状（main 合入记录）：V3.0 已于 2026-11-26 上线 main `6fa6ccb`（study.leileigwl.cn）；回滚 `cp -a /var/www/zhixing-quiz/h5.bak-20261126-1052/. /var/www/zhixing-quiz/h5/`。V4.0 另起独立部署，不动 study 线上服务。
 
+## V4 独立实例上线（2026-12-01 CST · 分支 `deploy/v4-independent-instance`）
+- 线上：`https://zhixing.leileigwl.cn`（main `123aad6` 构建），与 V3 `study.leileigwl.cn` 并存、互不影响。部署方式见 [`deploy/v4/README.md`](../deploy/v4/README.md)。
+- 服务器：代码 `/opt/zhixing-v4/app`；密钥 `/opt/zhixing-v4/backend.env` + `llm-secrets.env`（chmod 600，不入库）；compose 项目 `zhixing-v4`（`v4-api` 127.0.0.1:8020、`v4-worker`）；镜像 `zhixing-v4-backend:123aad6` / `:prod`；库 `zhixing_v4` + 用户 `zhixing_v4@%`；Redis db3；H5 `/var/www/zhixing-v4/h5`；Nginx `sites-available/zhixing-v4.conf`；Let's Encrypt 证书 `zhixing.leileigwl.cn`（certbot.timer 自动续期）。
+- 线上冒烟：首页 / health 200、HTTP→HTTPS 301、gzip + 安全头、未登录 401、跨域 Origin 不放行；真实 SMTP 发出验证码；邮箱登录（测试时服务端注入已知验证码）→ JWT → 学习方法指南预置；导入一篇短文 → ARQ（V4 worker）→ 真实 GLM 拆出 2 题，冒烟学习集已删除；V3 worker 未收到任何 V4 任务。study 首页 / health 200、hello-agent 200。
+- **未实机验证**：浏览器真机渲染（沙箱 Chromium 缺系统库，只验证了 HTML / JS / API）；复习提醒 cron 首次 08:00 触发。
+- 待办：V4 库未纳入 `backup-mysql.sh` 每日备份（README 有手工导出命令）；按 AGENTS.md 上线前安全审计门控仍待执行。
+
 ## 本轮（2026-11-30 12:42 之后，用户指令）
 - [x] **采分点统一 1 分**：总分 = 采分点个数。`RubricItem.score` 校验器强制 1；文档里的「（2分）」只去掉不采用；模型输出分值忽略；读库时存量旧分值也归一；前端预览去掉分值输入，显示「N 道题、M 个采分点，满分 M 分」。（历史已批改轮次的 answer_records 分数保留原值，不回算。）
 - [x] **UI 回归 V2「MOVEPOP 暖石膏 × 奶油黄 × 雾天蓝 × 黑曜石」**（`docs/02-design/v2-ui-design-system.md`）：token 映射回 V2 值；焦点卡奶油黄、导入卡雾天蓝、主按钮 / Dock 黑曜石、Dock 当前项白色圆底。
