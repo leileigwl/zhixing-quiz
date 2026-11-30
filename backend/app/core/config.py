@@ -95,7 +95,8 @@ class Settings(BaseSettings):
     chroma_persist_dir: str = "./data/chroma"
     kb_upload_dir: str = "./data/uploads"
     kb_max_documents_per_user: int = 10
-    kb_max_file_size_mb: int = 10
+    # V4.1 整书导入：单文件上限 20MB（nginx client_max_body_size 22m 同步）
+    kb_max_file_size_mb: int = 20
     kb_chunk_size: int = 1000
     kb_chunk_overlap: int = 150
     kb_retrieve_top_k: int = 4
@@ -103,6 +104,18 @@ class Settings(BaseSettings):
     # Redis 7 与 ARQ 异步/延迟任务队列
     redis_url: str = "redis://127.0.0.1:6379/0"
     enable_arq_queue: bool = False
+    # V4.1 队列可靠性：高优先级队列（交卷批改 / 单章交互拆题）用 ARQ 默认队列，整书批量拆题走 bulk 队列
+    arq_bulk_queue_name: str = "arq:queue:bulk"
+    arq_embedded_bulk_worker: bool = True  # 默认在主 worker 进程内再起一个只消费 bulk 队列的 Worker
+    arq_bulk_max_jobs: int = 4
+    job_max_attempts: int = 3
+    job_backoff_base_seconds: float = 2.0
+    job_backoff_max_seconds: float = 120.0
+    bulk_per_user_concurrency: int = 2
+    job_stale_seconds: int = 420  # running 超过该时长视为 worker 崩溃，交给巡检回收
+    # V4.1 整书切分：每块 token 上限与块间重叠（按整句）
+    study_chunk_max_tokens: int = 6000
+    study_chunk_overlap_tokens: int = 200
 
     # 限流、题量与超时
     quiz_rate_limit_per_minute: int = 5
