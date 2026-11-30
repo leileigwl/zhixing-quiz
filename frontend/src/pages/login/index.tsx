@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import Taro from '@tarojs/taro'
+import Taro, { useRouter } from '@tarojs/taro'
 import { View, Text, Input } from '@tarojs/components'
-import { HOME_PAGE_URL, sendEmailCode, verifyEmailCode } from '../../services/api'
+import { HOME_PAGE_URL, adoptLogin, getDemoSession, sendEmailCode, upgradeDemoAccount, verifyEmailCode } from '../../services/api'
 import {
   DEFAULT_COOLDOWN_SECONDS,
   MSG,
@@ -34,7 +34,50 @@ const HERO_VALUES = [
   { title: '记忆曲线', sub: '跌破 50% 前提醒巩固' },
 ]
 
+/** V4.2：体验账号点「用邮箱注册」进来（?mode=upgrade）→ 原地升级，保留体验时的学习集 */
+export function isUpgradeMode(mode: string | undefined, hasDemoSession: boolean): boolean {
+  return mode === 'upgrade' && hasDemoSession
+}
+
+export const EXISTING_ACCOUNT_MODAL = {
+  title: '这个邮箱已经有账号了',
+  content: '体验账号里的学习集不会合并过去。要换到这个已有账号吗？（选「留在体验」就还用现在的体验账号）',
+  // Taro / 微信 showModal 按钮文字最多 4 个汉字，超长会直接失败
+  confirmText: '切换账号',
+  cancelText: '留在体验',
+}
+
+/** 「← 返回首页」：从门头页点进来的就 navigateBack（不在浏览器历史里叠一层门头页），否则 reLaunch */
+function backToLanding() {
+  try {
+    const pages = Taro.getCurrentPages() as Array<{ route?: string }>
+    const prev = pages.length >= 2 ? pages[pages.length - 2] : null
+    if (prev && (prev.route || '').replace(/^\/+/, '').startsWith('pages/landing/index')) {
+      void Taro.navigateBack()
+      return
+    }
+  } catch {
+    // 拿不到页面栈时走 reLaunch
+  }
+  void Taro.reLaunch({ url: '/pages/landing/index' })
+}
+
+function leaveUpgrade() {
+  // 栈里只有本页（直接打开）时 navigateBack 在 H5 会变成 history.go(0) 刷新本页，所以改 reLaunch 回首页
+  let depth = 0
+  try {
+    depth = Taro.getCurrentPages().length
+  } catch {
+    depth = 0
+  }
+  if (depth > 1) void Promise.resolve(Taro.navigateBack()).catch(() => Taro.reLaunch({ url: HOME_PAGE_URL }))
+  else void Taro.reLaunch({ url: HOME_PAGE_URL })
+}
+
 export default function LoginPage() {
+  const router = useRouter()
+  // 用本页自己的 router（getCurrentInstance 在新页首次渲染时可能还指向上一页）
+  const [upgrade] = useState(() => isUpgradeMode(router?.params?.mode, Boolean(getDemoSession())))
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
   const [agreed, setAgreed] = useState(false)
@@ -150,6 +193,25 @@ export default function LoginPage() {
     if (!(await ensureAgreed())) return
     setLoading(true)
     try {
+      if (upgrade) {
+        const res = await upgradeDemoAccount(email, code)
+        if (res.result === 'upgraded') {
+          Taro.showToast({ title: '注册好了，学习集都留下了', icon: 'none' })
+          Taro.reLaunch({ url: HOME_PAGE_URL })
+          return
+        }
+        const choice = await Promise.resolve(
+          Taro.showModal({ ...EXISTING_ACCOUNT_MODAL, confirmColor: '#18191e' }),
+        ).catch(() => null)
+        if (choice?.confirm) {
+          adoptLogin(res, email)
+          Taro.reLaunch({ url: HOME_PAGE_URL })
+        } else {
+          Taro.showToast({ title: '还在体验账号里', icon: 'none' })
+          leaveUpgrade()
+        }
+        return
+      }
       await verifyEmailCode(email, code)
       Taro.reLaunch({ url: HOME_PAGE_URL })
     } catch (err) {
@@ -208,9 +270,15 @@ export default function LoginPage() {
 
       <View className='login-right'>
       {process.env.TARO_ENV === 'h5' && (
-        <View className='login-back' role='link' onClick={() => Taro.reLaunch({ url: '/pages/landing/index' })}>
-          <Text>← 返回首页</Text>
-        </View>
+        upgrade ? (
+          <View className='login-back' role='link' onClick={leaveUpgrade}>
+            <Text>← 返回</Text>
+          </View>
+        ) : (
+          <View className='login-back' role='link' onClick={backToLanding}>
+            <Text>← 返回首页</Text>
+          </View>
+        )
       )}
       <View className='login-col'>
       <View className='login-brand'>
@@ -221,8 +289,12 @@ export default function LoginPage() {
         </View>
         <Text className='brand-name'>知行快刷</Text>
       </View>
-      <Text className='login-title'>邮箱登录</Text>
-      <Text className='login-sub'>支持任意邮箱（QQ、163、Gmail、Outlook、企业或学校邮箱）。首次登录自动创建账号，学习记录跨设备同步。</Text>
+      <Text className='login-title'>{upgrade ? '用邮箱注册' : '邮箱登录'}</Text>
+      <Text className='login-sub'>
+        {upgrade
+          ? '体验时建的学习集和练习进度都会留下，换手机也能接着练。支持任意邮箱。'
+          : '支持任意邮箱（QQ、163、Gmail、Outlook、企业或学校邮箱）。首次登录自动创建账号，学习记录跨设备同步。'}
+      </Text>
 
       <View className='login-card'>
         <Text className='field-label'>邮箱</Text>
@@ -314,7 +386,7 @@ export default function LoginPage() {
           hoverStayTime={PRESS_STAY_MS}
           onClick={handleLogin}
         >
-          <Text>{loading ? '登录中…' : '登录'}</Text>
+          <Text>{upgrade ? (loading ? '注册中…' : '注册并保留学习集') : loading ? '登录中…' : '登录'}</Text>
           {loading ? <View className='btn-spinner' /> : <Text className='btn-arrow'>→</Text>}
         </View>
       </View>

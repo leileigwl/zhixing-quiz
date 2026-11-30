@@ -202,10 +202,10 @@ function currentRoute(): string {
 /** 当前是否在公开页（登录页 / V3.0 门头页），公开页上不因「未登录」跳走 */
 function isOnPublicPage(): boolean {
   const route = currentRoute()
-  if (route.startsWith(LOGIN_PAGE_ROUTE) || route.startsWith(LANDING_PAGE_ROUTE)) return true
+  if (route.startsWith(LOGIN_PAGE_ROUTE) || route.startsWith(LANDING_PAGE_ROUTE) || route.startsWith(DEMO_ENDED_ROUTE)) return true
   // 启动瞬间 getCurrentPages 可能还为空：H5 退回读 hash
   if (!route && process.env.TARO_ENV === 'h5' && typeof window !== 'undefined') {
-    return /pages\/(login|landing)\/index/.test(window.location.hash || '')
+    return /pages\/(login|landing|demo-ended)\/index/.test(window.location.hash || '')
   }
   return false
 }
@@ -268,12 +268,7 @@ export async function verifyEmailCode(email: string, code: string): Promise<Logi
   if (!data?.token) {
     throw new AuthApiError('登录失败，请稍后重试')
   }
-  setToken(data.token)
-  setCachedUser(data.user)
-  Taro.setStorageSync(LOGIN_EMAIL_KEY, email.trim().toLowerCase())
-  Taro.removeStorageSync(DEMO_KEY)
-  _lastLoginFailAt = 0
-  resolveLogin()
+  adoptLogin(data, email)
   return data
 }
 
@@ -302,6 +297,91 @@ export async function demoLogin(): Promise<DemoLoginResponse> {
   _lastLoginFailAt = 0
   resolveLogin()
   return data
+}
+
+/* ---- V4.2 体验结束 / 体验账号升级 ---- */
+
+/** 后端：体验账号到期或已被清理（401） */
+export const DEMO_EXPIRED_CODE = 4015
+/** 后端：体验账号不能改偏好 / 提醒（403） */
+export const DEMO_LOCKED_CODE = 4031
+export const DEMO_ENDED_PAGE_URL = '/pages/demo-ended/index'
+const DEMO_ENDED_ROUTE = 'pages/demo-ended/index'
+/** 体验剩余不到这么多小时时，横幅换成「快结束了」的提醒 */
+export const DEMO_ENDING_SOON_HOURS = 2
+
+let _lastDemoEndedAt = 0
+
+/**
+ * 体验账号结束（401 + 4015）：清掉本机登录态，去「体验结束了」页（不是普通登录页）。
+ * 并发请求同时 4015 只跳一次；已经在该页时不跳。
+ */
+export function handleDemoEnded(): boolean {
+  clearToken()
+  Taro.removeStorageSync(DEMO_KEY)
+  Taro.removeStorageSync(LOGIN_EMAIL_KEY)
+  if (currentRoute().startsWith(DEMO_ENDED_ROUTE)) return false
+  const now = Date.now()
+  if (now - _lastDemoEndedAt < REDIRECT_DEDUPE_MS) return false
+  _lastDemoEndedAt = now
+  void Promise.resolve(Taro.reLaunch({ url: DEMO_ENDED_PAGE_URL })).catch(() => undefined)
+  return true
+}
+
+/** 带业务码的普通请求错误（如 4031 体验账号不能改偏好），页面可按 code 区分 */
+export class ApiError extends Error {
+  code?: number
+  constructor(message: string, code?: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.code = code
+  }
+}
+
+export interface DemoUpgradeResponse extends LoginResponse {
+  result: 'upgraded' | 'existing_account'
+  message: string
+}
+
+/**
+ * 体验账号「用邮箱注册」：验证码通过后后端把当前体验账号原地升级（学习集与进度都保留）。
+ * - result=upgraded：已经是正式账号，直接换上新 token；
+ * - result=existing_account：这个邮箱已有账号，**不合并**；返回的 token 只在用户选择「去已有账号」时再 adoptLogin。
+ */
+export async function upgradeDemoAccount(email: string, code: string): Promise<DemoUpgradeResponse> {
+  let res: { statusCode: number; body: ApiResponse<DemoUpgradeResponse> }
+  try {
+    res = await rawRequest<DemoUpgradeResponse>('/auth/demo/upgrade', {
+      method: 'POST',
+      data: { email: email.trim().toLowerCase(), code },
+      timeout: 20000,
+    })
+  } catch {
+    throw new AuthApiError('网络连接失败，请检查网络后重试')
+  }
+  const { statusCode, body } = res
+  if (body?.code === DEMO_EXPIRED_CODE) {
+    handleDemoEnded()
+    throw new AuthApiError(body.message || '体验已经结束了', body.code, statusCode)
+  }
+  if (body && typeof body.code === 'number') {
+    if (body.code === 0 && body.data?.token) {
+      if (body.data.result === 'upgraded') adoptLogin(body.data, email)
+      return body.data
+    }
+    throw new AuthApiError(body.message || '注册失败，请稍后重试', body.code, statusCode)
+  }
+  throw new AuthApiError('请求失败，请稍后重试', statusCode >= 500 ? 5000 : 4000, statusCode)
+}
+
+/** 换成一个正式（邮箱）账号的登录态：清掉体验记录 */
+export function adoptLogin(data: LoginResponse, email: string) {
+  setToken(data.token)
+  setCachedUser(data.user)
+  Taro.setStorageSync(LOGIN_EMAIL_KEY, email.trim().toLowerCase())
+  Taro.removeStorageSync(DEMO_KEY)
+  _lastLoginFailAt = 0
+  resolveLogin()
 }
 
 /** 当前是否在用体验账号（已到期的记录顺手清掉） */
@@ -362,6 +442,11 @@ export async function request<T = any>(
   await ensureAuthToken()
   const { statusCode, body } = await rawRequest<T>(url, options)
 
+  if (body?.code === DEMO_EXPIRED_CODE) {
+    handleDemoEnded()
+    throw new ApiError(body.message || '体验已经结束了', DEMO_EXPIRED_CODE)
+  }
+
   if (body?.code === 4010) {
     if (!_retried) {
       const ok = await ensureLogin(true)
@@ -381,7 +466,7 @@ export async function request<T = any>(
   }
 
   if (!body || body.code !== 0) {
-    throw new Error(body?.message || '请求失败，请稍后重试')
+    throw new ApiError(body?.message || '请求失败，请稍后重试', body?.code)
   }
 
   return body.data
@@ -424,6 +509,10 @@ export async function uploadAvatarWebFile(
     body = (await resp.json()) as ApiResponse<{ avatar_url: string }>
   } catch {
     throw new Error(resp.status === 413 ? '图片太大，请换一张' : '头像上传失败，请稍后重试')
+  }
+  if (body.code === DEMO_EXPIRED_CODE) {
+    handleDemoEnded()
+    throw new Error(body.message || '体验已经结束了')
   }
   if (body.code === 4010) {
     if (!_retried && (await ensureLogin(true))) {
@@ -487,4 +576,9 @@ export interface UserProfile {
   quiz_count: number
   correct_count: number
   average_accuracy: number
+  /** V4.2：登录邮箱（体验账号为空） */
+  email?: string
+  /** V4.2：是否体验账号（旧后端不返回 → 按本机体验记录判断） */
+  is_demo?: boolean
+  demo_expires_at?: string | null
 }

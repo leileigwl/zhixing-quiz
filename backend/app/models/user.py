@@ -46,6 +46,10 @@ class UserProfile(BaseModel):
     quiz_count: int
     correct_count: int
     average_accuracy: int
+    # V4.2：前端据此决定「我的」显示偏好 / 提醒还是「注册后可设置」卡片
+    email: str = ""
+    is_demo: bool = False
+    demo_expires_at: Optional[str] = None
 
 
 class UpdateProfileRequest(BaseModel):

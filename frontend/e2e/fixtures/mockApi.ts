@@ -64,6 +64,14 @@ export interface MockState {
   extractBodies?: unknown[]
   /** V4.1 polish：示例学习集已经在（体验账号预置），导入示例 → reused */
   sampleSeeded?: boolean
+  /** V4.2：当前是体验账号（/user/profile、/study/preferences 带 is_demo；PUT 偏好 403/4031） */
+  demoUser?: boolean
+  /** V4.2：体验账号已结束 → 除登录类接口外一律 401/4015 */
+  demoExpired?: boolean
+  /** V4.2：/auth/demo/upgrade 的结果 */
+  upgrade?: 'upgraded' | 'existing_account'
+  /** V4.2：正式账号有没有邮箱（决定能否开邮件提醒） */
+  hasEmail?: boolean
 }
 
 const BOOK_TITLES = ['第 1 章 水的三态', '第 2 章 空气', '第 3 章 声音', '第 4 章 光', '第 5 章 电', '第 6 章 磁铁']
@@ -148,6 +156,16 @@ export function respond(profile: MockProfile, method: string, url: string, body:
   const withData = profile === 'withData'
   const path = url.includes('/api/v1') ? url.split('/api/v1')[1] : new URL(url).pathname
   const route = path.split('?')[0]
+  const json = (status: number, code: number, message: string) => ({ status, contentType: 'application/json', body: JSON.stringify({ code, message, data: null }) })
+  if (state.demoExpired && !route.startsWith('/auth/')) return json(401, 4015, '体验时间到了，体验账号已经清除')
+  if (route === '/auth/demo/upgrade') {
+    if (state.demoExpired) return json(401, 4015, '体验时间到了，体验账号已经清除')
+    if (state.upgrade === 'existing_account') {
+      return ok({ result: 'existing_account', message: '这个邮箱已经有账号了。体验账号里的学习集不会合并过去。', token: 'jwt-e2e-owner', user: { id: 1, nickname: '老用户', avatar_url: '', total_xp: 0 } })
+    }
+    state.demoUser = false
+    return ok({ result: 'upgraded', message: '注册好了，体验时的学习集和进度都留下了', token: 'jwt-e2e-upgraded', user: { id: 77, nickname: '学习者', avatar_url: '', total_xp: 0 } })
+  }
   if (route === '/auth/email/send-code') return ok({ expires_in: 600, resend_after: 60 })
   if (route === '/auth/demo-login') {
     if (state.demo === 'disabled') {
@@ -156,6 +174,8 @@ export function respond(profile: MockProfile, method: string, url: string, body:
     if (state.demo === 'limited') {
       return { status: 429, contentType: 'application/json', body: JSON.stringify({ code: 4290, message: '体验账号创建得太频繁了，请 1 小时后再试，或直接用邮箱登录', data: null }) }
     }
+    state.demoUser = true
+    state.demoExpired = false
     return ok({
       token: 'jwt-e2e-demo',
       user: { id: 77, nickname: '体验访客', avatar_url: '', total_xp: 0, streak_days: 0 },
@@ -211,7 +231,10 @@ export function respond(profile: MockProfile, method: string, url: string, body:
     return ok({ token: 'jwt-e2e-mock', user: { id: 1, nickname: '学习者', avatar_url: '', total_xp: 0 } })
   }
   if (route === '/user/profile') {
-    return ok(method === 'PUT' ? null : { id: 1, nickname: '学习者', avatar_url: '', total_xp: 0, quiz_count: 0, correct_count: 0, average_accuracy: 0 })
+    if (method === 'PUT') return ok(null)
+    return ok(state.demoUser
+      ? { id: 77, nickname: '体验访客', avatar_url: '', total_xp: 0, quiz_count: 0, correct_count: 0, average_accuracy: 0, email: '', is_demo: true, demo_expires_at: '2099-01-01T00:00:00' }
+      : { id: 1, nickname: '学习者', avatar_url: '', total_xp: 0, quiz_count: 0, correct_count: 0, average_accuracy: 0, email: state.hasEmail === false ? '' : 'e2e@example.com', is_demo: false, demo_expires_at: null })
   }
   if (route === '/study/sets') {
     return ok({ items: [{ ...SET, error_count: withData ? 1 : 0 }, ...(state.sampleSeeded ? [WATER_SET] : [])] })
@@ -227,7 +250,10 @@ export function respond(profile: MockProfile, method: string, url: string, body:
         : [],
     })
   }
-  if (route === '/study/preferences') return ok({ default_granularity: 'medium', review_reminder_enabled: false })
+  if (route === '/study/preferences') {
+    if (method === 'PUT' && state.demoUser) return json(403, 4031, '体验账号不能设置偏好和提醒，用邮箱注册后就可以了')
+    return ok({ default_granularity: 'medium', review_reminder_enabled: false, is_demo: !!state.demoUser, reminder_available: !state.demoUser && state.hasEmail !== false })
+  }
   if (route === '/study/chapters/ch1') {
     return ok({ chapter_id: 'ch1', set_id: 'set_guide', set_title: SET.title, title: CHAPTERS[0].title, order_index: 1, extract_status: 'ready', handout_markdown: HANDOUT, questions: [{ ...QUESTION, rubric_count: 2 }] })
   }
@@ -289,11 +315,15 @@ export function respond(profile: MockProfile, method: string, url: string, body:
 export async function installMockApi(
   ctx: BrowserContext,
   profile: MockProfile,
-  opts: { demo?: MockState['demo']; reuse?: boolean; sampleSeeded?: boolean; onState?: (s: MockState) => void } = {},
+  opts: {
+    demo?: MockState['demo']; reuse?: boolean; sampleSeeded?: boolean; onState?: (s: MockState) => void
+    demoUser?: boolean; demoExpired?: boolean; upgrade?: MockState['upgrade']; hasEmail?: boolean
+  } = {},
 ): Promise<string[]> {
   const state: MockState = {
     calls: [], submitted: false, settled: false, demo: opts.demo ?? 'ok', imported: [], reuse: opts.reuse ?? false,
     sampleSeeded: opts.sampleSeeded ?? false, book: initBook(), bookTicks: {}, extractBodies: [],
+    demoUser: opts.demoUser ?? false, demoExpired: opts.demoExpired ?? false, upgrade: opts.upgrade ?? 'upgraded', hasEmail: opts.hasEmail,
   }
   opts.onState?.(state)
   await ctx.route(`${API_ORIGIN}/**`, async (route: Route) => {

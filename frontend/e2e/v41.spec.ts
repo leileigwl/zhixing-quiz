@@ -71,7 +71,7 @@ for (const size of SIZES) {
       await shot(page, `landing-${size.tag}`)
     })
 
-    test('点「一键体验」→ 进入「今日」，看到体验提示、预置指南；点「用邮箱登录」去登录页', async ({ page, context }) => {
+    test('点「一键体验」→ 进入「今日」，看到体验提示、预置指南；点「用邮箱注册」去登录页（升级模式）', async ({ page, context }) => {
       const calls = await installMockApi(context, 'newUser')
       await page.goto('/#/pages/landing/index')
       await page.locator('.ld-btn-demo').click()
@@ -86,10 +86,13 @@ for (const size of SIZES) {
       await noHorizontalOverflow(page)
       await shot(page, `demo-home-${size.tag}`)
 
+      // V4.2：按钮改为「用邮箱注册」——去登录页的升级模式，体验登录态保留（升级后学习集不丢）
+      await expect(home.locator('.zx-demo-btn')).toHaveText('用邮箱注册')
       await home.locator('.zx-demo-btn').click()
-      await expect(page).toHaveURL(/#\/pages\/login\/index/)
-      expect(await page.evaluate(() => localStorage.getItem('zx_token'))).toBeNull()
-      expect(await page.evaluate(() => localStorage.getItem('zx_demo_session'))).toBeNull()
+      await expect(page).toHaveURL(/#\/pages\/login\/index\?mode=upgrade/)
+      await expect(visiblePage(page).locator('.login-title')).toHaveText('用邮箱注册')
+      expect(await page.evaluate(() => localStorage.getItem('zx_token'))).toContain('jwt-e2e-demo')
+      expect(await page.evaluate(() => localStorage.getItem('zx_demo_session'))).not.toBeNull()
     })
 
     test('体验通道未开放 / 太频繁：门头页给出可读提示，不跳走', async ({ page, context }) => {

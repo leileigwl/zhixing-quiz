@@ -113,6 +113,9 @@ async def get_profile(user_id: int) -> UserProfile:
         quiz_count=stats["rounds_completed"],
         correct_count=stats["answers_passed"],
         average_accuracy=stats["average_accuracy"],
+        email=user.get("email") or "",
+        is_demo=bool(user.get("is_demo")),
+        demo_expires_at=user.get("demo_expires_at"),
     )
 
 

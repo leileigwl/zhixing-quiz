@@ -120,6 +120,12 @@ flowchart LR
 - **约定**：锚点**保留**原样（要与讲义逐字对上才能定位高亮），`best_anchor` 只去掉行首块标记（`#` / `>` / 列表序号）和被句子切分切开的半个 `**`；题干 / 标准答案 / 采分点是纯文本字段，`ExtractedQuestion` / `RubricItem` 校验器去掉 `**`（读库时存量数据同样归一）。
 - **前端**：锚点 / 标准答案 / 采分点 / 题干用 `InlineText`（`utils/inlineBold.ts` 把成对 `**` 拆成片段 → 嵌套 `<Text className='wb-strong'>`，不拼 HTML，落单 `**` 不显示）；整段讲义仍走 `safeMarkdown`，其高亮先按同样规则格式化锚点再匹配。
 
+### V4.2 体验账号与 H5 导航（2026-12-01）
+
+- 体验账号限制在服务端兜底：偏好 / 提醒写接口对 `users.is_demo=1` 返回 403 `4031`，无邮箱开提醒 `4033`；提醒 cron 过滤体验账号。前端隐藏只是体验层。
+- `POST /auth/demo/upgrade`：先消费邮箱验证码，再单条 `UPDATE users` 把体验账号转正（唯一索引冲突按「已有账号」处理），不做跨账号数据合并。
+- H5 导航约定：面包屑 / 返回只用 `switchTab`（Tab）/ `navigateBack`（栈内有）/ `redirectTo`（其余），不 `navigateTo` 叠历史；页面参数用 `usePageParam` 兜底读 URL；Taro H5 页面切换动画关闭（动画期间系统返回会留下空白页）。
+
 ## 代码组织约束（单向依赖防改乱）
 
 ```text

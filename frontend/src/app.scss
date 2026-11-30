@@ -451,3 +451,27 @@ button {
   color: var(--ink-400);
 }
 @import './styles/workbench.scss';
+
+/* #ifdef h5 */
+/* V4.2 底部被 Dock / 浏览器工具栏挡住（iPhone 内置浏览器截图反馈）：
+   1) Taro 路由把每页设成 max-height: 100vh 的滚动容器；iOS Safari / App 内置浏览器里 100vh 是「工具栏收起时」的高度，
+      底部工具栏显示时滚动容器最后一截永远在屏幕外，滚到底也看不到 → 改用动态视口 100dvh（不支持时退回 100vh）。
+      Taro 运行时后插入的 .taro_page 样式与此同优先级，这里用 html body 提高优先级。
+   2) 有 Dock 的 Tab 页底部留白 = Dock 离底距离 + Dock 高度 + 间距 + 手势条（safe-area），最后一行内容永远在 Dock 上方。 */
+html body .taro_page {
+  max-height: 100vh;
+  max-height: 100dvh;
+}
+
+@media (max-width: 1099px) {
+  .wb-page.zx-with-sidenav {
+    /* 28（离底）+ 116（Dock 高）+ 88（间距）= 232 设计稿 px */
+    padding-bottom: calc(232px + env(safe-area-inset-bottom)) !important;
+  }
+}
+
+/* 子页面（无 Dock）也让出 iPhone 手势条 */
+.wb-page:not(.zx-with-sidenav) {
+  padding-bottom: calc(220px + env(safe-area-inset-bottom));
+}
+/* #endif */

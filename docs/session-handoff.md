@@ -1,8 +1,21 @@
 # Session handoff：交接清单
 
-> 最后更新：2026-12-01 CST（**V4.1 polish：线上点测 5 个问题修复**，分支 `feat/v41-polish`）；上一条：V4.1 前端层：上传引导 + 一键体验 + 门头页一屏简介 + 整本书进度（PR #17）、V4.1 批改 Prompt 注入护栏（PR #16）、多模型评估（PR #15）、后端层（PR #14）
+> 最后更新：2026-12-01 CST（**V4.2 PR A：体验账号边界 + H5 导航修复**，分支 `feat/v42-demo-nav`）；上一条：V4.1 polish（PR #19）、V4.1 前端层：上传引导 + 一键体验 + 门头页一屏简介 + 整本书进度（PR #17）、V4.1 批改 Prompt 注入护栏（PR #16）、多模型评估（PR #15）、后端层（PR #14）
 
 > 线上现状（main 合入记录）：V3.0 已于 2026-11-26 上线 main `6fa6ccb`（study.leileigwl.cn）；回滚 `cp -a /var/www/zhixing-quiz/h5.bak-20261126-1052/. /var/www/zhixing-quiz/h5/`。V4.0 另起独立部署，不动 study 线上服务。
+
+## V4.2 PR A：体验账号边界 + H5 导航 / 底部遮挡修复（2026-12-01，分支 `feat/v42-demo-nav`）
+
+> 起因：线上点测（iPhone 内置浏览器）发现体验账号能看到偏好 / 提醒（发不出去）、多层页面返回异常 / 偶发空白、底部内容被 Dock 和浏览器工具栏挡住。截图 `docs/screenshots/v42/`（手机 390 + 桌面 1280，20 张，`V42_SHOTS=1 pnpm e2e e2e/v42-demo-nav.spec.ts` 重拍）。
+
+- [x] **体验账号边界**：「我的」对体验账号隐藏「工作台偏好 / 每日复习邮件提醒 / 自定义 AI 接口」，换成「注册后可设置提醒和偏好」卡（`services/study/profileSections.ts`）；后端偏好 / 提醒写接口对体验账号 403 `4031 DEMO_LOCKED`，没绑邮箱开提醒 403 `4033 NEEDS_EMAIL`；复习提醒 cron 跳过体验账号。微信订阅消息复习提醒下线（`WECHAT_REMINDER_ENABLED` 默认 false，只剩邮件提醒）。
+- [x] **体验到期**：剩余 ≤ 2 小时 `DemoBanner` 变「快结束了」提醒；到期 / 401 `DEMO_EXPIRED` → 新页 `pages/demo-ended`（「体验时间到了」+ 用邮箱注册 / 再体验一次）。
+- [x] **体验升级**：`POST /api/v1/auth/demo/upgrade`（`services/demo_upgrade_service.py`）：验证码通过后原地把体验账号转正（学习集 / 进度保留，返回新 JWT，`result=upgraded`）；邮箱已有账号不合并，返回该账号凭证（`result=existing_account`），前端弹窗问「留在体验 / 切换账号」。非体验账号调用 403 `4032`；每账号每小时 10 次。
+- [x] **H5 导航**：`usePageParam`（H5 hash 路由下 `router.params` 偶发为空时从 URL 兜底）；面包屑 / 「回到目录」统一：Tab → `switchTab`，栈里有 → `navigateBack`，否则 `redirectTo`（不再往历史里叠页面）；关闭 Taro H5 页面切换动画（`animation: false`），根治系统返回后上一页空白。
+- [x] **底部遮挡**：`.taro_page` 用 `100dvh`（回退 100vh）；有 Dock 的 Tab 页底部留白 = Dock + 间距 + safe-area；子页面让出手势条。
+- [x] 截图验收顺手修：桌面「我的」右栏首卡与左栏顶对齐；登录页验证码占位符不再跟着字距撑开。
+- 闸门（本地）：后端 ruff ✓、pytest（MariaDB + Redis）**511 passed**（新增 `tests/test_v42_demo_account.py`）；前端 lint / typecheck ✓、`test:coverage` 34 files / **264 passed**（lines 95.17）、`build:h5` / `build:weapp` ✓、`pnpm e2e` **87 passed**（新增 `e2e/v42-demo-nav.spec.ts` 22）。
+- **未实机验证**：iOS Safari / 微信内置浏览器上 `100dvh` 与工具栏伸缩的真实表现；小程序端 `redirectTo` 回退路径。
 
 ## V4.1 polish：线上点测问题修复（2026-12-01，分支 `feat/v41-polish`）
 

@@ -95,7 +95,7 @@ app.include_router(study.router, prefix="/api/v1")
 async def auth_error_handler(request: Request, exc: AuthenticationError):
     return JSONResponse(
         status_code=401,
-        content=ApiResponse.error(code=4010, message=str(exc)).model_dump(),
+        content=ApiResponse.error(code=getattr(exc, "code", 4010), message=str(exc)).model_dump(),
     )
 
 
@@ -103,7 +103,7 @@ async def auth_error_handler(request: Request, exc: AuthenticationError):
 async def authz_error_handler(request: Request, exc: AuthorizationError):
     return JSONResponse(
         status_code=403,
-        content=ApiResponse.error(code=4003, message=str(exc)).model_dump(),
+        content=ApiResponse.error(code=getattr(exc, "code", 4003), message=str(exc)).model_dump(),
     )
 
 

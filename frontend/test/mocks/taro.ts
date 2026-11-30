@@ -32,9 +32,11 @@ const eventCenterImpl = {
 
 export const eventCenter: typeof eventCenterImpl = (g.__zxTaroEventCenter ??= eventCenterImpl)
 
-const pagesRef: { current: Array<{ route: string }> } = (g.__zxTaroPages ??= {
+const pagesRef: { current: Array<{ route: string; path?: string }> } = (g.__zxTaroPages ??= {
   current: [{ route: 'pages/index/index' }],
 })
+
+const paramsRef: { current: Record<string, string> } = (g.__zxTaroParams ??= { current: {} })
 
 const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)))
 
@@ -62,6 +64,7 @@ const createTaro = () => ({
   navigateBack: vi.fn(),
   vibrateShort: vi.fn(),
   getCurrentPages: vi.fn(() => pagesRef.current),
+  getCurrentInstance: vi.fn(() => ({ router: { params: paramsRef.current } })),
   getSystemInfoSync: vi.fn(() => ({ pixelRatio: 2, windowWidth: 375, windowHeight: 812 })),
   createSelectorQuery: vi.fn(() => {
     const q: any = {
@@ -77,19 +80,25 @@ const createTaro = () => ({
 
 const Taro: ReturnType<typeof createTaro> = (g.__zxTaro ??= createTaro())
 
-export function __setCurrentPages(pages: Array<{ route: string }>) {
+export function __setCurrentPages(pages: Array<{ route: string; path?: string }>) {
   pagesRef.current = pages
+}
+
+/** 测试辅助：当前页 query 参数（Taro.getCurrentInstance().router.params） */
+export function __setRouterParams(params: Record<string, string>) {
+  paramsRef.current = params
 }
 
 export function __resetTaroMock() {
   storage.clear()
   listeners.clear()
   pagesRef.current = [{ route: 'pages/index/index' }]
+  paramsRef.current = {}
 }
 
 export const useDidShow = (_fn: () => void) => undefined
 export const useDidHide = (_fn: () => void) => undefined
-export const useRouter = () => ({ params: {} })
+export const useRouter = () => ({ params: paramsRef.current })
 export const useLoad = (_fn: () => void) => undefined
 
 export default Taro

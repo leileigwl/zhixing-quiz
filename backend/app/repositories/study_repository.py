@@ -790,12 +790,18 @@ async def get_task(user_id: int, task_id: str) -> Optional[dict]:
 async def get_preferences(user_id: int) -> dict:
     async with _cursor() as cur:
         await cur.execute(
-            "SELECT default_granularity, review_reminder_enabled FROM users WHERE id = %s", (user_id,)
+            "SELECT default_granularity, review_reminder_enabled, email, is_demo FROM users WHERE id = %s",
+            (user_id,),
         )
         row = await cur.fetchone() or {}
+    is_demo = bool(row.get("is_demo"))
+    has_email = bool((row.get("email") or "").strip())
     return {
         "default_granularity": row.get("default_granularity") or "medium",
-        "review_reminder_enabled": bool(row.get("review_reminder_enabled")),
+        # 体验账号 / 没邮箱的账号即使库里残留 1 也按关闭展示（cron 同样不会发）
+        "review_reminder_enabled": bool(row.get("review_reminder_enabled")) and has_email and not is_demo,
+        "is_demo": is_demo,
+        "reminder_available": has_email and not is_demo,
     }
 
 
@@ -817,7 +823,8 @@ async def list_reminder_candidates(now: datetime, today) -> list[dict]:
             JOIN study_review_cards r ON r.user_id = u.id
             JOIN study_questions q ON q.question_uid = r.question_uid AND q.status = 'active'
             JOIN learning_sets s ON s.set_id = r.set_id
-            WHERE u.review_reminder_enabled = 1 AND u.email IS NOT NULL AND u.email <> ''
+            WHERE u.review_reminder_enabled = 1 AND u.is_demo = 0
+              AND u.email IS NOT NULL AND u.email <> ''
               AND (u.last_review_reminder_date IS NULL OR u.last_review_reminder_date < %s)
               AND r.status = 'active' AND r.next_review_at <= %s
             GROUP BY u.id, u.email

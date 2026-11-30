@@ -280,6 +280,21 @@ async def send_login_code(raw_email: str, client_ip: str) -> dict:
 
 async def verify_login_code(raw_email: str, raw_code: str, client_ip: str) -> LoginResponse:
     """校验验证码（每码最多 N 次、常量时间比较、单次使用），成功后按邮箱查/建用户并签发 JWT。"""
+    email = await consume_code(raw_email, raw_code, client_ip)
+
+    user = await user_repository.find_user_by_email(email)
+    if user is None:
+        user = await user_repository.create_user_with_email(email_openid(email), email)
+        logger.info("email_user_created", user_id=user["id"], to=mail_service.mask_email(email))
+
+    return await user_service.issue_login_response(user)
+
+
+async def consume_code(raw_email: str, raw_code: str, client_ip: str) -> str:
+    """校验并作废一次验证码，返回规范化后的邮箱；失败抛 VerificationCodeError / RateLimitError。
+
+    登录（verify_login_code）与 V4.2 体验账号升级（demo_upgrade_service）共用同一套规则。
+    """
     settings = get_settings()
     email = normalize_email(raw_email)
     code = (raw_code or "").strip()
@@ -321,10 +336,4 @@ async def verify_login_code(raw_email: str, raw_code: str, client_ip: str) -> Lo
     # 单次使用：只有真正删除成功的那一次请求可以登录（防并发重放）
     if not await store.delete_code(ekey):
         raise VerificationCodeError(MSG_INVALID_CODE, VerificationCodeError.INVALID_OR_EXPIRED)
-
-    user = await user_repository.find_user_by_email(email)
-    if user is None:
-        user = await user_repository.create_user_with_email(email_openid(email), email)
-        logger.info("email_user_created", user_id=user["id"], to=mail_service.mask_email(email))
-
-    return await user_service.issue_login_response(user)
+    return email

@@ -11,6 +11,7 @@ import MarkdownView from '../../components/workbench/MarkdownView'
 import IcpFooter from '../../components/IcpFooter'
 import ProgressLine from '../../components/workbench/ProgressLine'
 import InlineText from '../../components/workbench/InlineText'
+import Crumbs, { goTab } from '../../components/workbench/Crumbs'
 
 const RATINGS: ReviewRating[] = ['again', 'hard', 'good']
 
@@ -83,7 +84,7 @@ export default function AnkiReviewPage() {
           <Text className='wb-title'>{doneCount ? `今天复习了 ${doneCount} 道` : '今天没有到期的题'}</Text>
           <Text className='wb-sub'>答得越顺，下次回来的间隔越长；连续三次清晰讲出就毕业。</Text>
         </View>
-        <View className='wb-btn is-block' onClick={() => Taro.switchTab({ url: '/pages/index/index' })}>
+        <View className='wb-btn is-block' onClick={() => goTab('/pages/index/index', '今日')}>
           <Text>回到今日</Text>
         </View>
         <IcpFooter />
@@ -93,6 +94,7 @@ export default function AnkiReviewPage() {
 
   return (
     <View className='zx-rpage wb-page'>
+      <Crumbs items={[{ label: '今日', url: '/pages/index/index', tab: true }]} />
       <View className='wb-head'>
         <View className='wb-col'>
           <Text className='wb-eyebrow'>{`重错复习 · ${index + 1}/${queue.length}`}</Text>

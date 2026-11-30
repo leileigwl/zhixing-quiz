@@ -38,3 +38,10 @@
   font-weight: 600;
   white-space: nowrap;
 }
+
+/* V4.2：剩余不到 2 小时——奶油黄底、实线边，温和提醒不吓人 */
+.zx-demo-banner.is-ending {
+  background: var(--butter-50);
+  border-style: solid;
+  border-color: rgba(24, 25, 30, 0.08);
+}

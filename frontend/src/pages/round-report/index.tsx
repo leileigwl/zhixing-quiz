@@ -3,7 +3,7 @@ import { Text, View } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { waitForLogin } from '../../services/api'
 import { flagAnswer, getRoundReport } from '../../services/study/studyApi'
-import { pageParam, replaceTo, studyUrl } from '../../services/study/routes'
+import { usePageParam, replaceTo, studyUrl } from '../../services/study/routes'
 import { countByStatus, formatScore, scorePercent } from '../../services/study/reviewModel'
 import type { RoundReport } from '../../services/study/types'
 import RubricChecklist from '../../components/workbench/RubricChecklist'
@@ -14,7 +14,7 @@ import Crumbs, { navigateCrumb } from '../../components/workbench/Crumbs'
 
 /** 分轮复盘：我的作答 + 采分点打勾 + 标准答案 + 原文锚点；可手动标 / 取消重错 */
 export default function RoundReportPage() {
-  const roundId = pageParam('roundId')
+  const roundId = usePageParam('roundId')
   const [report, setReport] = useState<RoundReport | null>(null)
   const [open, setOpen] = useState<Record<string, boolean>>({})
 

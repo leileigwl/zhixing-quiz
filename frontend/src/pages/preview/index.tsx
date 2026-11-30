@@ -3,7 +3,7 @@ import { Input, Text, Textarea, View } from '@tarojs/components'
 import { useDidShow } from '@tarojs/taro'
 import { waitForLogin } from '../../services/api'
 import { confirmPreview, extractChapter, getPreview, pollStudyTask, savePreview } from '../../services/study/studyApi'
-import { pageParam, replaceTo, studyUrl } from '../../services/study/routes'
+import { usePageParam, replaceTo, studyUrl } from '../../services/study/routes'
 import { GRANULARITY_LABEL } from '../../services/study/reviewModel'
 import {
   addRubric,
@@ -22,10 +22,12 @@ import type { ChapterPreview, Granularity } from '../../services/study/types'
 import MarkdownView from '../../components/workbench/MarkdownView'
 import IcpFooter from '../../components/IcpFooter'
 import InlineText from '../../components/workbench/InlineText'
+import Crumbs from '../../components/workbench/Crumbs'
 
 /** 解析预览确认（Aha moment）：看清系统从资料里抽出了哪些题、采分点与原文锚点，可直接改，确认后入库开练 */
 export default function PreviewPage() {
-  const chapterId = pageParam('chapterId')
+  const chapterId = usePageParam('chapterId')
+  const setId = usePageParam('setId')
   const [preview, setPreview] = useState<ChapterPreview | null>(null)
   const [edits, setEdits] = useState<EditableQuestion[]>([])
   const [dirty, setDirty] = useState(false)
@@ -92,6 +94,12 @@ export default function PreviewPage() {
 
   return (
     <View className='zx-rpage wb-page'>
+      <Crumbs
+        items={[
+          { label: '学习集', url: studyUrl.sets(), tab: true },
+          ...(setId ? [{ label: '学习集目录', url: studyUrl.setDetail(setId) }] : []),
+        ]}
+      />
       <View className='wb-head'>
         <View className='wb-col'>
           <Text className='wb-eyebrow'>解析预览</Text>
