@@ -1,12 +1,12 @@
 # ARCHITECTURE.md：技术与安全约束（V4.0 纯学习工作台版）
 
-> 状态：**V4.0 架构与工程规范已定稿（2026-11-29）**。  
+> 状态：**V4.0 架构与工程规范已定稿（2026-11-29）；Slice 1–4 已实现（2026-11-30）**：V4 接口统一在 `/api/v1/study/*`，表名带 `study_` 前缀；V2 路由 / 服务 / langchain / chromadb 已移除，V2 旧表仅可经 `deploy/sql/v4-drop-v2-tables.sql` 手动删除。  
 > 从 V1–V3「RAG 随机出客观题」重构为「**结构化文档切分 + 双轨 AI 抽取/原文锚定拆解 + 纯采分点打勾批改 + 分轮重错 + 全局 Anki 单题队列**」。详情见 [`docs/02-design/system-architecture.md`](02-design/system-architecture.md)。
 
 ## 整体部署与开发形态
 
 - **生产部署形态**：自有云服务器通过 [`deploy/docker-compose.prod.yml`](../deploy/docker-compose.prod.yml) 运行 FastAPI（`uvicorn`）、ARQ Worker、MySQL 8.0、Redis 7；外层由宿主机 Nginx + Certbot 提供公网 HTTPS 反向代理。
-- **Mac 本地开发形态**：根目录 [`docker-compose.yml`](../docker-compose.yml) 提供全栈热重载编排（`mysql` + `redis` + `api --reload` + `worker watchfiles` + `web` Taro H5 dev-server 含 `/api` 反代与匿名卷隔离 `node_modules`）；可选 `chroma` 服务通过 `--profile vector` 按需启动，不阻断日常全栈启动。
+- **Mac 本地开发形态**：根目录 [`docker-compose.yml`](../docker-compose.yml) 提供全栈热重载编排（`mysql` + `redis` + `api --reload` + `worker watchfiles` + `web` Taro H5 dev-server 含 `/api` 反代与匿名卷隔离 `node_modules`）；Slice 4 起已移除 chroma 服务（向量适配器未实现，需要时再引入）。
 
 ```mermaid
 flowchart LR
@@ -24,7 +24,7 @@ flowchart LR
 ## 锁定技术栈与工程原则
 
 - **前端（H5 唯一优先主端，小程序软冻结）**：
-  - Taro 4（`4.1.x`）+ React 18 + TypeScript + Sass + **`@nutui/nutui-react-taro`**（通过 CSS 变量对齐 V3.0 色彩 token）+ H5 条件编译安全 Markdown 渲染（`marked` + `DOMPurify`）。
+  - Taro 4（`4.1.x`）+ React 18 + TypeScript + Sass ；工作台控件为自研共享样式 `src/styles/workbench.scss` + `components/workbench/*`（未引入 NutUI，避免新增依赖）；Markdown 用自研 `utils/safeMarkdown.ts`（先全文转义再生成白名单标签，无属性 / 链接 / 脚本）。
   - 复用既有底座：`ResponsiveNav`（`<768` / `768–1099` `FloatingDock`、`≥1100` `232px` 侧栏，V4.0 收敛为 **3 Tab：`今日` / `学习集` / `我的`**）、`authGuard`、邮箱验证码登录与 `IcpFooter`。
   - 严格遵守原型门控：交互样式修改必须先在 [`docs/02-design/prototypes/`](02-design/prototypes/README.md) 产出可交互 HTML 原型并经用户确认，再改动 `frontend/` 代码。
 - **后端**：Python 3.12 + `uv`（`pyproject.toml` + `uv.lock`）+ FastAPI + Pydantic v2 + Uvicorn + `arq` + `structlog`。
@@ -33,7 +33,7 @@ flowchart LR
   - **本地秒级章节目录切分器**：基于 PDF 书签、Markdown 标题、Word 样式或章节正则切分目录骨架，大文档按需选章/队列逐章 AI 拆解，避免整书超时与浪费 Token。
   - **讲义与标准答案缓存**：正文 Markdown 与标准答案写入 Redis 并生成版本 `ETag`，接口支持 `If-None-Match` 返回 `304`。
   - **草稿与批改极简上下文**：盲答前端防抖存 `localStorage` + 节流同步服务端 `draft_json`；ARQ 批量批改单题仅传「题干 + 标准答案 + 采分点清单 + 用户作答」。
-- **Provider 无关 AI 契约层**：抽取/拆解（`ExtractionResult`）与纯采分点打勾批改（`RubricGradeResult`）通过统一 Pydantic Schema + JSON 容错提取器隔离模型差异，方便后续替换模型或对外暴露 AI 配置接口。
+- **Provider 无关 AI 契约层**（`app/llm/study_llm.py`，任何 OpenAI 兼容接口；`LLM_EXTRA_BODY` 透传如 `{"thinking":{"type":"disabled"}}`；无 key 时批改降级为采分点关键词覆盖启发式）：抽取/拆解（`ExtractionResult`）与纯采分点打勾批改（`RubricGradeResult`）通过统一 Pydantic Schema + JSON 容错提取器隔离模型差异，方便后续替换模型或对外暴露 AI 配置接口。
 - **可插拔向量接口（`VectorIndexAdapter`）**：主流程不依赖向量数据库；后台保留可选异步索引适配器接口（配好 Embedding Key 且显式启用时才异步写入，失败降级记日志）。
 - **SDD + 双层 TDD + 四角色多 Agent 协作**：
   - **SDD（OpenSpec）**：按 4 个垂直切片推进，每片先锁 `proposal / specs / design / tasks` 契约再开发；

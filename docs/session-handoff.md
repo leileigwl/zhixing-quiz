@@ -1,6 +1,30 @@
 # Session handoff：交接清单
 
-> 最后更新：2026-11-29 22:40 CST（**V4.0 Slice 1 进行中**：分支 `feat/v40-workbench-backend`，仅本地提交，未 push）
+> 最后更新：2026-11-30 12:30 CST（**V4.0 Slice 1–4 完成**：分支 `feat/v40-workbench-backend`，仅本地提交，未 push / 未上线）
+
+## 当前进度（V4.0 Slice 2–4 · 2026-11-30）
+
+> 用户 2026-11-30 11:44 授权：Slice 2 页面、讲义 Redis 缓存、复习提醒 cron、真实模型黄金样本评估、Slice 4 下线 V2「都可以自己完善并继续开发」，并提供 GLM-5.3-Flash（SCNet）测试接口；按此视为 v40 原型方向已确认。**key 未写入仓库。**
+
+- [x] 后端：讲义 Redis 缓存（user 校验 + ETag，解析 / 确认 / 删除主动失效）；每日 08:00（Asia/Shanghai）邮件复习提醒（默认关闭、每人每天一封、只写题数）；`/study/preferences` 增加 `review_reminder_enabled`；`LLM_EXTRA_BODY` 透传 + `reasoning_content` / `<think>` 兜底。
+- [x] 真实模型评估 `backend/tests/evals/`（`STUDY_EVAL=1` 手动跑）：GLM-5.3-Flash 关闭思考后批改采分点准确率 15/15、拆题锚点命中 7/7、忠实抽取逐字保留答案。
+- [x] 前端：3 Tab（今日 / 学习集 / 我的）+ 学习集详情 / 导入 / 解析预览（可编辑 + 锚点定位）/ 章节工作台（读讲义 → 闭卷盲答 → 交卷）/ 复盘（采分点打勾 + 标准答案 + 原文 + 手动标重错）/ Anki（盲答 → 批改 → 自评）；门头页文案改 V4。
+- [x] Slice 4：删除 V2 路由 / 服务 / 仓储 / 模型 / 前端页面与接口；移除 langchain、chromadb、dashscope 依赖（顺带消除 chromadb 未修复漏洞）与 compose 里的 chroma；V2 旧表**未删除**，脚本 `deploy/sql/v4-drop-v2-tables.sql` 待备份后人工执行。
+- [x] E2E 改写为 V4 闭环：36 条通过（mock 后端）。
+- [x] 沙箱真实全链路：uvicorn + arq worker + Redis + MariaDB + GLM-5.3-Flash，导入文章 → 真实拆题 → 确认 → 盲答 → 真实批改 7/10 → Anki 真实批改；截图在项目工作区 `v40-screens/`（12 张，无横向溢出、无 JS 报错）。
+
+**闸门**：后端 `ruff` 通过、`pytest` 191 passed（含 MySQL 契约，需 `ZQ_IT_MYSQL_HOST`）；前端 `lint` / `typecheck` 通过、`test:coverage` 21 files / 177 passed（lines 92.4）、`build:h5` 通过、`pnpm e2e` 36 passed。
+**未实机验证**：Mac 上 `docker compose up`（沙箱无 Docker）；MySQL 8.0（沙箱为 MariaDB 11.8，CI 已配 MySQL 8 service）；`build:weapp`（小程序软冻结，本轮未跑）；真实 SMTP 发提醒邮件；iOS / 微信内置浏览器。
+
+**上线前必做**：
+1. 线上 `backend/.env` 补 `LLM_API_KEY / LLM_BASE_URL / LLM_MODEL / LLM_EXTRA_BODY`，`ENABLE_ARQ_QUEUE=true`。
+2. 先 `bash deploy/backup-mysql.sh`；V2 旧表是否删除由负责人决定后执行 SQL 脚本。
+3. 按 AGENTS.md 跑上线前安全审计门控。
+4. `git push origin feat/v40-workbench-backend` 开 PR（需用户授权）。
+
+**下一步建议**：自定义 AI 接口配置（「我的」已留占位）、整书批量拆题进度页、复盘第 N 轮与第 1 轮对比、小程序端适配。
+
+---
 
 ## 当前进度（V4.0 纯学习工作台 · Slice 1 后端核心 + 前端服务层 · 2026-11-29）
 
