@@ -381,11 +381,8 @@ class TestSendAndVerify:
                 "app.services.user_service.user_repository.get_user_by_id",
                 new=AsyncMock(return_value=user_row),
             ), patch(
-                "app.services.user_service.quiz_repository.get_user_quiz_count",
-                new=AsyncMock(return_value=0),
-            ), patch(
-                "app.services.user_service.quiz_repository.get_user_answer_stats",
-                new=AsyncMock(return_value={"correct_count": 0, "average_accuracy": 0}),
+                "app.services.user_service.study_repository.user_practice_stats",
+                new=AsyncMock(return_value={"rounds_completed": 0, "answers_passed": 0, "average_accuracy": 0}),
             ):
                 authed = await client.get(
                     "/api/v1/user/profile", headers={"Authorization": f"Bearer {token}"}

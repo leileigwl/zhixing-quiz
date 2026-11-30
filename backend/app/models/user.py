@@ -53,43 +53,6 @@ class UpdateProfileRequest(BaseModel):
     avatar_url: Optional[str] = Field(default=None, max_length=500)
 
 
-class QuizHistoryItem(BaseModel):
-    quiz_id: str
-    title: str
-    accuracy: float
-    question_count: int
-    domain_id: Optional[int] = None
-    domain_name: Optional[str] = None
-    source_type: Optional[str] = None
-    is_submitted: bool = True
-    created_at: str
-
-
-class QuizHistoryList(BaseModel):
-    items: list[QuizHistoryItem]
-    total: int
-    page: int
-    page_size: int
-
-
-class QuizDetailResponse(BaseModel):
-    quiz_id: str
-    title: str
-    summary: str
-    user_input: Optional[str] = None
-    domain_id: Optional[int] = None
-    domain_name: Optional[str] = None
-    source_type: Optional[str] = None
-    questions: list
-    answer_records: Optional[list] = None
-    report: Optional[dict] = None
-    image_status: str = "none"
-    image_notice: Optional[str] = None
-    report_status: Optional[str] = None
-    report_error: Optional[str] = None
-    created_at: str
-
-
 class EmailSendCodeRequest(BaseModel):
     email: str = Field(min_length=3, max_length=320, description="登录邮箱")
 

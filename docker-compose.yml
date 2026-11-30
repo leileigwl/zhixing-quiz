@@ -1,6 +1,5 @@
 # 知行快刷 · Mac 本地全栈热重载开发编排（V4.0）
 #   docker compose up -d                       # mysql + redis + api(--reload) + worker(--watch) + web(Taro H5 dev)
-#   docker compose --profile vector up -d      # 额外启动可选 chroma（V4 主流程不依赖向量库）
 #   docker compose logs -f api worker
 # 后端开发配置写在 backend/.env.dev（可选，参照 backend/.env.example）；
 # 注意：backend/.env 是生产配置，本地编排不再读取它。
@@ -18,9 +17,6 @@ x-backend-env: &backend-env
   MYSQL_DATABASE: ${MYSQL_DATABASE:-zhixing_quiz}
   REDIS_URL: redis://redis:6379/0
   ENABLE_ARQ_QUEUE: "true"
-  CHROMA_HOST: ${CHROMA_HOST:-}   # 用 --profile vector 时设为 chroma
-  CHROMA_PORT: 8001
-  CHROMA_PERSIST_DIR: /app/data/chroma
   KB_UPLOAD_DIR: /app/data/uploads
   LOCAL_IMAGE_DIR: /app/data/static/quiz-images
   SMTP_ENABLED: ${SMTP_ENABLED:-false}
@@ -60,18 +56,6 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-
-  chroma:
-    profiles: ["vector"]
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    command: ["chroma", "run", "--host", "0.0.0.0", "--port", "8001", "--path", "/app/data/chroma"]
-    ports:
-      - "${CHROMA_PORT:-8001}:8001"
-    volumes:
-      - app_data:/app/data
 
   api:
     build:

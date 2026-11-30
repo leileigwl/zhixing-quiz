@@ -196,6 +196,10 @@ class TestGrading:
         raw = '{"a": {"b": [1, 2]}} 以上'
         assert grading_service.extract_json(raw) == {"a": {"b": [1, 2]}}
 
+    def test_extract_json_strips_think_tags(self):
+        raw = '<think>考虑 {"checks": [] } 的格式</think>{"checks": [{"rubric_id": "r1", "status": "full"}]}'
+        assert grading_service.extract_json(raw)["checks"][0]["rubric_id"] == "r1"
+
     def test_extract_json_invalid(self):
         with pytest.raises(ValueError):
             grading_service.extract_json("没有 json")

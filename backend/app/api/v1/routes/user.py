@@ -1,11 +1,11 @@
 """用户路由"""
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, UploadFile
 
 from app.core.auth import get_current_user
 from app.models.common import ApiResponse
 from app.models.user import DevLoginRequest, LoginRequest, UpdateProfileRequest
-from app.services import avatar_service, history_service, user_service
+from app.services import avatar_service, user_service
 
 router = APIRouter(prefix="/user", tags=["user"])
 
@@ -49,24 +49,3 @@ async def upload_avatar(
     data = await file.read(avatar_service.AVATAR_MAX_BYTES + 1)
     url = await avatar_service.upload_avatar(user_id, data)
     return ApiResponse.success(data={"avatar_url": url})
-
-
-@router.get("/quizzes", response_model=ApiResponse)
-async def get_quiz_list(
-    page: int = Query(1, ge=1),
-    page_size: int = Query(10, ge=1, le=50),
-    user_id: int = Depends(get_current_user),
-):
-    result = await history_service.get_quiz_history(user_id, page, page_size)
-    return ApiResponse.success(data=result.model_dump())
-
-
-@router.get("/quizzes/{quiz_id}", response_model=ApiResponse)
-async def get_quiz_detail(
-    quiz_id: str,
-    user_id: int = Depends(get_current_user),
-):
-    result = await history_service.get_quiz_detail(quiz_id, user_id)
-    if result is None:
-        return ApiResponse.error(code=4004, message="闯关记录不存在")
-    return ApiResponse.success(data=result.model_dump())

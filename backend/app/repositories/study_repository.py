@@ -708,3 +708,25 @@ async def set_default_granularity(user_id: int, value: str) -> None:
         await cur.execute(
             "UPDATE users SET default_granularity = %s WHERE id = %s", (value, user_id)
         )
+
+
+async def user_practice_stats(user_id: int) -> dict:
+    """「我的」档案统计：完成轮次、过关作答数、平均得分率（0-100）。"""
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(total_score), 0) AS s, COALESCE(SUM(max_score), 0) AS m "
+            "FROM practice_rounds WHERE user_id = %s AND status = 'completed'",
+            (user_id,),
+        )
+        rounds = await cur.fetchone() or {}
+        await cur.execute(
+            "SELECT COUNT(*) AS n FROM study_answer_records WHERE user_id = %s AND is_error = 0",
+            (user_id,),
+        )
+        passed = await cur.fetchone() or {}
+    max_score = float(rounds.get("m") or 0)
+    return {
+        "rounds_completed": int(rounds.get("n") or 0),
+        "answers_passed": int(passed.get("n") or 0),
+        "average_accuracy": round(float(rounds.get("s") or 0) / max_score * 100) if max_score else 0,
+    }

@@ -22,6 +22,8 @@ def extract_json(raw: str) -> Any:
     """从模型输出中提取第一个完整 JSON 对象/数组（容忍 ```json 围栏与前后废话）。"""
     if not raw:
         raise ValueError("模型输出为空")
+    # 推理模型可能把思考过程包在 <think>…</think> 里，其中的花括号会干扰提取
+    raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.S)
     fenced = re.search(r"```(?:json)?\s*(.+?)```", raw, re.S)
     candidates = [fenced.group(1)] if fenced else []
     candidates.append(raw)

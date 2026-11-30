@@ -27,20 +27,20 @@ async def test_ensure_column_migrations_adds_only_missing_columns():
         if call.args[0].startswith("ALTER TABLE")
     ]
     assert len(alter_calls) == 2
-    assert "`quiz_tasks` ADD COLUMN `stage`" in alter_calls[0]
-    assert "`quiz_sessions` ADD COLUMN `image_status`" in alter_calls[1]
+    assert "`users` ADD COLUMN `streak_days`" in alter_calls[0]
+    assert "`users` ADD COLUMN `last_practice_date`" in alter_calls[1]
 
 
-def test_v2_tables_registered():
+def test_v4_tables_registered_and_v2_tables_gone():
     joined = "\n".join(SCHEMA_STATEMENTS)
     for tbl in (
-        "domains",
-        "questions",
-        "user_knowledge_mastery",
-        "review_cards",
-        "subscribe_quotas",
+        "users", "uploaded_files", "learning_sets", "learning_chapters", "study_questions",
+        "practice_rounds", "study_answer_records", "study_review_cards", "study_tasks",
     ):
-        assert f"CREATE TABLE IF NOT EXISTS {tbl}" in joined
+        assert f"CREATE TABLE IF NOT EXISTS {tbl} " in joined
+    for old in ("domains", "quiz_sessions", "kb_documents", "user_knowledge_mastery", "subscribe_quotas"):
+        assert f"CREATE TABLE IF NOT EXISTS {old} " not in joined
+    assert all(table == "users" for table, _, _ in COLUMN_MIGRATIONS)
 
 
 @pytest.mark.asyncio
@@ -59,9 +59,9 @@ async def test_ensure_column_migrations_is_idempotent_when_all_exist():
 
 
 @pytest.mark.asyncio
-async def test_recover_stale_jobs_updates_tasks_docs_reports_and_images():
+async def test_recover_stale_jobs_resets_study_tasks_chapters_rounds():
     cursor = AsyncMock()
-    rowcounts = iter([2, 1, 3, 4])
+    rowcounts = iter([2, 1, 3])
 
     async def fake_execute(sql, *args):
         cursor.rowcount = next(rowcounts)
@@ -85,10 +85,11 @@ async def test_recover_stale_jobs_updates_tasks_docs_reports_and_images():
     ):
         tasks, docs = await recover_stale_jobs()
 
-    assert (tasks, docs) == (2, 1)
+    assert (tasks, docs) == (2, 4)
     executed_sqls = [call.args[0] for call in cursor.execute.await_args_list]
-    assert any("UPDATE reports SET status = 'failed'" in sql for sql in executed_sqls)
-    assert any("UPDATE quiz_sessions SET image_status = 'partial'" in sql for sql in executed_sqls)
+    assert any("UPDATE study_tasks SET status = 'failed'" in sql for sql in executed_sqls)
+    assert any("extract_status = 'failed'" in sql for sql in executed_sqls)
+    assert any("UPDATE practice_rounds SET status = 'draft'" in sql for sql in executed_sqls)
 
     mock_settings.enable_arq_queue = True
     with (

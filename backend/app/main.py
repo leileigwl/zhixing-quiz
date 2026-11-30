@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api.v1.routes import auth, health, knowledge, mastery, quiz, report, reviews, study, user
+from app.api.v1.routes import auth, health, study, user
 from app.core.config import get_settings
 from app.core.db import close_mysql_pool, init_mysql, recover_stale_jobs
 from app.core.exceptions import (
@@ -58,7 +58,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="知行快刷（ZhiXing Quiz）API",
+    title="知行快刷（ZhiXing Quiz）V4 学习工作台 API",
     version="0.1.0",
     lifespan=lifespan,
 )
@@ -85,13 +85,8 @@ if settings.allow_local_image_fallback:
 
 # 注册路由
 app.include_router(health.router, prefix="/api/v1")
-app.include_router(quiz.router, prefix="/api/v1")
-app.include_router(report.router, prefix="/api/v1")
 app.include_router(user.router, prefix="/api/v1")
 app.include_router(auth.router, prefix="/api/v1")
-app.include_router(knowledge.router, prefix="/api/v1")
-app.include_router(mastery.router, prefix="/api/v1")
-app.include_router(reviews.router, prefix="/api/v1")
 app.include_router(study.router, prefix="/api/v1")
 
 
