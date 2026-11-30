@@ -180,6 +180,13 @@ describe('studyApi', () => {
 
     fetchMock.mockResolvedValueOnce({ json: async () => ({ code: 4002, message: '不支持的文件格式', data: null }) })
     await expect(importSet({ material: new File(['t'], 'a.xlsx') })).rejects.toThrow('不支持的文件格式')
+    // V4.1：网关直接拦下（413 / 502，没有 JSON）与断网都给友好提示
+    fetchMock.mockResolvedValueOnce({ status: 413, json: async () => { throw new SyntaxError('Unexpected token <') } })
+    await expect(importSet({ material: new File(['t'], 'a.pdf') })).rejects.toThrow('一个文件最多 10MB')
+    fetchMock.mockResolvedValueOnce({ status: 502, json: async () => { throw new SyntaxError('bad') } })
+    await expect(importSet({ material: new File(['t'], 'a.pdf') })).rejects.toThrow('服务器开小差了')
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await expect(importSet({ material: new File(['t'], 'a.pdf') })).rejects.toThrow('网络断开了')
     vi.unstubAllGlobals()
   })
 

@@ -1,0 +1,129 @@
+/* V4.1 导入页：示例资料卡、文件提示、友好报错（750 设计稿 px，MOVEPOP） */
+.im-guide-btn {
+  flex-shrink: 0;
+  align-self: flex-start;
+  min-height: 64px;
+  padding: 0 26px;
+  font-size: 24px;
+  background: #fff;
+  color: var(--ink-900);
+  box-shadow: 0 4px 14px rgba(20, 21, 26, 0.06);
+}
+
+.im-sample {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.im-sample-text {
+  flex: 1 1 360px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.im-sample-btn {
+  flex: 1 1 100%;
+  white-space: nowrap;
+}
+
+/* #ifdef h5 */
+@media (min-width: 768px) {
+  .im-sample-btn {
+    flex: 0 0 auto;
+  }
+}
+/* #endif */
+
+.im-hints {
+  margin-top: 24px;
+  padding: 24px 26px;
+  border-radius: 28px;
+  background: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.im-hints-title {
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.im-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 6px 0 8px;
+}
+
+.im-kind {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 8px 20px;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 24px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.im-kind-ext {
+  font-size: 21px;
+  font-weight: 500;
+  color: var(--ink-500);
+}
+
+.im-hint-line {
+  font-size: 23px;
+  line-height: 1.55;
+  color: var(--ink-600);
+}
+
+.im-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 26px 28px;
+  margin-bottom: 24px;
+  border-radius: 32px;
+  background: var(--warn-bg);
+  border: 2px solid var(--warn-border);
+}
+
+.im-error-title {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--coral-700);
+  line-height: 1.35;
+}
+
+.im-error-tip {
+  font-size: 24px;
+  line-height: 1.55;
+  color: var(--ink-700);
+  margin-top: 4px;
+}
+
+.im-error-close {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 8px 6px 8px 16px;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--ink-600);
+  white-space: nowrap;
+}
+
+.im-progress {
+  margin-top: 16px;
+}
+
+/* 还没选文件时主按钮半透明，但仍可点：点了会提示「还没有选文件」 */
+.wb-btn.is-dim {
+  opacity: 0.45;
+}

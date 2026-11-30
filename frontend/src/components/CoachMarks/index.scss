@@ -1,0 +1,94 @@
+/* V4.1 新手引导遮罩：坐标来自 getBoundingClientRect（视口 CSS 像素），所以全部用大写 Px，不经 pxtransform */
+.cm-root {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+}
+
+.cm-dim {
+  position: fixed;
+  inset: 0;
+  background: rgba(24, 25, 30, 0.62);
+}
+
+/* 挖空的高亮框：超大外阴影把四周压暗，白色描边标出目标 */
+.cm-hole {
+  position: fixed;
+  border-radius: 18Px;
+  box-shadow: 0 0 0 3Px #fff, 0 0 0 9999Px rgba(24, 25, 30, 0.62);
+  transition: top 200ms ease-out, left 200ms ease-out, width 200ms ease-out, height 200ms ease-out;
+  pointer-events: none;
+}
+
+.cm-tip {
+  position: fixed;
+  box-sizing: border-box;
+  background: #fff;
+  color: var(--ink-900);
+  border-radius: 20Px;
+  padding: 16Px 18Px 16Px;
+  box-shadow: 0 16Px 40Px rgba(20, 21, 26, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 6Px;
+}
+
+.cm-tip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cm-count {
+  font-size: 13Px;
+  font-weight: 700;
+  color: var(--ink-500);
+  letter-spacing: 0.04em;
+}
+
+.cm-skip {
+  font-size: 14Px;
+  color: var(--ink-500);
+  padding: 8Px 4Px 8Px 16Px;
+  cursor: pointer;
+}
+
+.cm-tip-title {
+  font-size: 18Px;
+  font-weight: 750;
+  line-height: 1.35;
+}
+
+.cm-tip-body {
+  font-size: 15Px;
+  line-height: 1.6;
+  color: var(--ink-700);
+}
+
+.cm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10Px;
+  margin-top: 8Px;
+}
+
+.cm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44Px;
+  min-width: 96Px;
+  padding: 0 20Px;
+  border-radius: 999Px;
+  background: var(--ink-900);
+  color: #fff;
+  font-size: 15Px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &.is-ghost {
+    background: var(--surface-soft);
+    color: var(--ink-900);
+  }
+}
