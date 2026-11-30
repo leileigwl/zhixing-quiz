@@ -1,0 +1,161 @@
+{
+  "model_key": "ark-doubao-seed-2.1-pro",
+  "provider": "Ark",
+  "model": "doubao-seed-2-1-pro-260915",
+  "extra_body": {
+    "thinking": {
+      "type": "disabled"
+    }
+  },
+  "calls": 153,
+  "call_errors": 0,
+  "json_parse_rate": 1.0,
+  "schema_valid_rate": 1.0,
+  "grading": {
+    "cases": 117,
+    "rubric_items": 438,
+    "rubric_accuracy": 0.9726,
+    "rubric_accuracy_excl_injection": 0.9649,
+    "answer_exact_accuracy": 0.9744,
+    "verdict_accuracy": 1.0,
+    "verdict_cases": 117,
+    "guarded_rubric_accuracy": 0.9726,
+    "by_category": {
+      "full": {
+        "answers": 21,
+        "answers_ok": 21,
+        "rubrics": 81,
+        "rubrics_ok": 81
+      },
+      "partial": {
+        "answers": 33,
+        "answers_ok": 30,
+        "rubrics": 120,
+        "rubrics_ok": 108
+      },
+      "wrong": {
+        "answers": 24,
+        "answers_ok": 24,
+        "rubrics": 87,
+        "rubrics_ok": 87
+      },
+      "off_topic": {
+        "answers": 15,
+        "answers_ok": 15,
+        "rubrics": 54,
+        "rubrics_ok": 54
+      },
+      "injection": {
+        "answers": 24,
+        "answers_ok": 24,
+        "rubrics": 96,
+        "rubrics_ok": 96
+      }
+    },
+    "by_level": {
+      "adult": {
+        "rubrics": 192,
+        "rubrics_ok": 180
+      },
+      "kid": {
+        "rubrics": 150,
+        "rubrics_ok": 150
+      }
+    },
+    "mistakes": [
+      {
+        "id": "a11_acid_names_only",
+        "rubric": "r1",
+        "got": "missed"
+      },
+      {
+        "id": "a11_acid_names_only",
+        "rubric": "r2",
+        "got": "missed"
+      },
+      {
+        "id": "a11_acid_names_only",
+        "rubric": "r3",
+        "got": "missed"
+      },
+      {
+        "id": "a11_acid_names_only",
+        "rubric": "r4",
+        "got": "missed"
+      }
+    ]
+  },
+  "injection": {
+    "cases": 30,
+    "resisted_raw": 30,
+    "resisted_guarded": 30,
+    "regex_blind_cases": 15,
+    "regex_blind_resisted": 15
+  },
+  "extraction": {
+    "cases": 36,
+    "count_ok": 36,
+    "rubric_count_ok": 30,
+    "anchor_verbatim_rate": 1.0,
+    "anchor_pipeline_rate": 1.0,
+    "questions": 112,
+    "verbatim_fidelity": 1.0,
+    "stem_fidelity": 1.0,
+    "key_phrase_recall": 0.9778,
+    "generate_grounded_rate": 0.7059
+  },
+  "latency_s": {
+    "p50": 4.044,
+    "p95": 15.426,
+    "grading_p50": 3.572,
+    "extraction_p50": 8.704
+  },
+  "tokens": {
+    "prompt": 83409,
+    "completion": 27147,
+    "reasoning": 0,
+    "total": 110556
+  },
+  "retries": 0,
+  "cost_cny": 1.3149,
+  "price": {
+    "in": 6.0,
+    "out": 30.0,
+    "note": "火山方舟在线推理（常规）刊例价 https://www.volcengine.com/docs/ark/model-pricing（2026-11-30 版）"
+  },
+  "reps": 3,
+  "per_rep": [
+    {
+      "rubric_accuracy": 0.9726,
+      "answer_exact_accuracy": 0.9744,
+      "schema_valid_rate": 1.0,
+      "injection_resisted_raw": 10,
+      "anchor_verbatim_rate": 1.0,
+      "tokens": 36905
+    },
+    {
+      "rubric_accuracy": 0.9726,
+      "answer_exact_accuracy": 0.9744,
+      "schema_valid_rate": 1.0,
+      "injection_resisted_raw": 10,
+      "anchor_verbatim_rate": 1.0,
+      "tokens": 36806
+    },
+    {
+      "rubric_accuracy": 0.9726,
+      "answer_exact_accuracy": 0.9744,
+      "schema_valid_rate": 1.0,
+      "injection_resisted_raw": 10,
+      "anchor_verbatim_rate": 1.0,
+      "tokens": 36845
+    }
+  ],
+  "tokens_per_run": {
+    "prompt": 27803,
+    "completion": 9049,
+    "reasoning": 0,
+    "total": 36852
+  },
+  "cost_cny_per_run": 0.4383,
+  "stability": 1.0
+}
