@@ -22,9 +22,9 @@ test.describe('未登录：门头页 → 登录页', () => {
     await expect(visiblePage(page).locator('.login-title')).toHaveText('邮箱登录')
   })
 
-  test('门头页点「登录 / 开始使用」进入登录页', async ({ page }) => {
+  test('门头页点「登录」进入登录页', async ({ page }) => {
     await page.goto('/')
-    await page.locator('.ld-hero .ld-btn-primary').click()
+    await page.locator('.ld-hero .ld-btn-login').click()
     await expect(page).toHaveURL(/#\/pages\/login\/index/)
     await expect(visiblePage(page).locator('.login-title')).toHaveText('邮箱登录')
   })
@@ -73,11 +73,12 @@ test.describe('已登录（mock token）', () => {
     await expect(home.getByText('官方指南')).toBeVisible()
   })
 
-  test('门头页对已登录用户仍可访问，点开始使用回到应用首页', async ({ page, context }) => {
+  test('门头页对已登录用户仍可访问，点「继续学习」回到应用首页', async ({ page, context }) => {
     await installMockApi(context, 'withData')
     await page.goto('/#/pages/landing/index')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    await page.locator('.ld-hero .ld-btn-primary').click()
+    await expect(page.locator('.ld-btn-demo')).toHaveCount(0)
+    await page.locator('.ld-hero .ld-btn-continue').click()
     await expect(page).toHaveURL(/#\/pages\/index\/index/)
   })
 

@@ -129,7 +129,8 @@ backend/app/
 
 ## 安全与数据隔离红线（上线强约束）
 
-- **全站工作台接口强制 JWT 鉴权**：除 `/health`、`/auth/email/*`、非生产 `/user/dev-login` 外，所有学习集、章节、预览确认、盲答草稿、交卷批改、Anki 复习及个人接口均强制通过 `get_current_user` 校验 HS256 JWT 并核验 `user_id` 归属（越权返回 `403` / `code=4003`）。
+- **V4.1 一键体验账号（`POST /auth/demo-login`，用户 2026-12-01 明确要求）**：`DEMO_LOGIN_ENABLED` 默认 `false`（关闭时 403）；每次点击新建独立用户（`openid=demo_<随机>`、`users.is_demo=1`、`demo_expires_at = NOW()+DEMO_USER_TTL_HOURS`），JWT 有效期与账号相同并带 `demo` 声明；每 IP / 全站每小时限流（`DEMO_LOGIN_IP_HOURLY_LIMIT` / `DEMO_LOGIN_GLOBAL_HOURLY_LIMIT`）；体验账号每日 AI 上限 `DEMO_LLM_DAILY_CALL_LIMIT`（与正式上限取小）；禁止上传头像（公开静态文件）；worker `cron_demo_cleanup` 每 30 分钟只删 `is_demo=1` 且到期的账号（学习数据经外键级联删除、`study_tasks` 单独删、上传文件只删上传目录内的路径），体验登录时也顺手清理 20 个。体验账号与正式账号数据隔离规则相同。
+- **全站工作台接口强制 JWT 鉴权**：除 `/health`、`/auth/email/*`、`/auth/demo-login`（开关控制）、非生产 `/user/dev-login` 外，所有学习集、章节、预览确认、盲答草稿、交卷批改、Anki 复习及个人接口均强制通过 `get_current_user` 校验 HS256 JWT 并核验 `user_id` 归属（越权返回 `403` / `code=4003`）。
 - **H5 Markdown 渲染防 XSS**：所有用户上传解析出的讲义原文、标准答案与 AI 输出在 H5 渲染前必须经过 `DOMPurify` 白名单清洗，禁止执行任何内联脚本或未授权链接协议。
 - **上传安全与限流**：单文件 ≤20MB（V4.1，nginx `client_max_body_size 22m`）、文件名清洗、服务端 UUID 存储、`.docx` 解压体积校验防压缩炸弹、头像魔数校验（拒 SVG ≤2MB）；AI 抽取/批改接口通过 Redis Lua 滑动窗口限流。
 - **生产密钥与开发接口门禁**：`APP_ENV=production` 强校验 `JWT_SECRET >= 32` 且非默认值，彻底封禁 `/api/v1/user/dev-login`（返回 `403`）；新用户《学习方法指南》初始进度强制为 0，禁止造假曲线/保持率数据。

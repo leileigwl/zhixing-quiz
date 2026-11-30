@@ -427,7 +427,8 @@ async def test_indexes_present_sql_script_idempotent_and_usable(mysql_pool):
     with open(sql_path, encoding="utf-8") as f:
         script = f.read()
     statements = [s.strip() for s in re.sub(r"^--.*$", "", script, flags=re.M).split(";") if s.strip()]
-    for name in names - {"uk_users_email"}:
+    # idx_users_demo_expiry 依赖应用启动时才补的 is_demo 列（users 表小，启动迁移即可），不进预跑脚本
+    for name in names - {"uk_users_email", "idx_users_demo_expiry"}:
         assert name in script
     async with mysql_pool.acquire() as conn:
         async with conn.cursor() as cur:

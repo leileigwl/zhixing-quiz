@@ -1,5 +1,6 @@
 /** V4.0 学习工作台接口封装（/api/v1/study/*）。 */
 import { ensureAuthToken, ensureLogin, clearToken, request } from '../api'
+import { friendlyHttpError } from '../onboarding/fileHints'
 import type {
   ChapterPreview,
   DueReviewItem,
@@ -17,6 +18,8 @@ import type {
   StudyChapter,
   StudyTask,
   ChapterBrief,
+  SetProgress,
+  BulkExtractResult,
 } from './types'
 
 declare const API_BASE_URL: string
@@ -56,12 +59,23 @@ export function buildImportForm(params: ImportParams): FormData {
 /** H5 多文件上传（fetch + FormData），4010 静默重登重试一次 */
 export async function importSet(params: ImportParams, _retried = false): Promise<ImportResult> {
   const token = await ensureAuthToken()
-  const resp = await fetch(`${API_BASE_URL}${S}/sets/import`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-    body: buildImportForm(params),
-  })
-  const body = (await resp.json()) as { code: number; message: string; data: ImportResult }
+  let resp: Response
+  try {
+    resp = await fetch(`${API_BASE_URL}${S}/sets/import`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: buildImportForm(params),
+    })
+  } catch {
+    throw new Error('网络断开了，检查一下网络再试。')
+  }
+  let body: { code: number; message: string; data: ImportResult }
+  try {
+    body = (await resp.json()) as { code: number; message: string; data: ImportResult }
+  } catch {
+    // 网关直接拦下（如 nginx 413 文件过大、502）时没有 JSON 业务码
+    throw new Error(friendlyHttpError(resp.status))
+  }
   if (body.code === 4010) {
     if (!_retried && (await ensureLogin(true))) return importSet(params, true)
     clearToken()
@@ -70,6 +84,14 @@ export async function importSet(params: ImportParams, _retried = false): Promise
   if (body.code !== 0) throw new Error(body.message || '导入失败')
   return body.data
 }
+
+/** V4.1 整书拆题进度（可轮询） */
+export const getSetProgress = (setId: string) =>
+  request<SetProgress>(`${S}/sets/${encodeURIComponent(setId)}/progress`)
+
+/** V4.1 挑章节拆题：chapter_ids 指定章节；都不传时后端默认前 2 章 */
+export const extractSetChapters = (setId: string, body: { chapter_ids?: string[]; first_n?: number } = {}) =>
+  request<BulkExtractResult>(`${S}/sets/${encodeURIComponent(setId)}/extract`, { method: 'POST', data: body })
 
 export const getChapter = (chapterId: string) =>
   request<StudyChapter>(`${S}/chapters/${encodeURIComponent(chapterId)}`)

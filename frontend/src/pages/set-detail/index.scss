@@ -1,0 +1,103 @@
+/* V4.1 学习集详情：整本书进度卡、挑章节拆题、重复上传提示（750 设计稿 px，MOVEPOP） */
+.sd-notice {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 22px 28px;
+  margin-bottom: 24px;
+  border-radius: 32px;
+  background: var(--accent-sky);
+}
+
+.sd-notice-text {
+  flex: 1;
+  font-size: 27px;
+  font-weight: 650;
+}
+
+.sd-notice-close {
+  flex-shrink: 0;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--ink-600);
+  padding: 8px 4px 8px 16px;
+  white-space: nowrap;
+}
+
+.sd-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sd-progress-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.sd-progress-big {
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+.sd-progress-unit {
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--ink-600);
+}
+
+.sd-progress-detail {
+  line-height: 1.5;
+}
+
+.sd-progress-notice {
+  font-size: 25px;
+  font-weight: 600;
+  color: var(--ok);
+  line-height: 1.5;
+}
+
+.sd-pick-btn {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+
+.sd-pick-tip {
+  line-height: 1.55;
+}
+
+.sd-check {
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  border: 3px solid var(--ink-900);
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+  font-weight: 800;
+  color: #fff;
+  box-sizing: border-box;
+
+  &.is-on {
+    background: var(--ink-900);
+  }
+}
+
+.sd-unpickable {
+  opacity: 0.45;
+}
+
+.sd-pick-bar {
+  .wb-btn {
+    flex: 1;
+  }
+
+  .sd-pick-cancel {
+    flex: 0 0 auto;
+  }
+}

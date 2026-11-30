@@ -119,6 +119,8 @@ async def test_ensure_index_migrations_adds_missing_email_unique_index():
     alters = [c.args[0] for c in cursor.execute.await_args_list if c.args[0].startswith("ALTER")]
     assert alters[0] == "ALTER TABLE `users` ADD UNIQUE KEY `uk_users_email` (`email`)"
     assert len(alters) == len(INDEX_MIGRATIONS)  # V4.1 起还会补齐热点查询复合索引
+    # V4.1 一键体验：到期清理按 (is_demo, demo_expires_at) 扫描
+    assert "ALTER TABLE `users` ADD KEY `idx_users_demo_expiry` (`is_demo`, `demo_expires_at`)" in alters
 
     cursor = AsyncMock()
     cursor.fetchone = AsyncMock(side_effect=[(1,)] * len(INDEX_MIGRATIONS))

@@ -975,6 +975,10 @@ def _today() -> str:
 
 async def _consume_budget(user_id: int) -> bool:
     limit = int(getattr(get_settings(), "llm_daily_call_limit_per_user", 0) or 0)
+    # V4.1：一键体验账号用更低的每日 AI 上限
+    from app.services import demo_service
+
+    limit = await demo_service.daily_llm_limit_for(user_id, limit)
     return await llm_budget.consume(get_redis(), user_id=user_id, limit=limit, day=_today())
 
 

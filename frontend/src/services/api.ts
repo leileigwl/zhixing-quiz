@@ -7,6 +7,8 @@ const BASE_URL = API_BASE_URL
 const TOKEN_KEY = 'zx_token'
 const USER_KEY = 'zx_user_info'
 const LOGIN_EMAIL_KEY = 'zx_login_email'
+/** V4.1 一键体验：本机记录的体验账号信息（到期时间），用于提示「体验账号 · 到期自动清除」 */
+const DEMO_KEY = 'zx_demo_session'
 
 let _loginResolve: (() => void) | null = null
 const _loginReady = new Promise<void>((resolve) => {
@@ -269,9 +271,57 @@ export async function verifyEmailCode(email: string, code: string): Promise<Logi
   setToken(data.token)
   setCachedUser(data.user)
   Taro.setStorageSync(LOGIN_EMAIL_KEY, email.trim().toLowerCase())
+  Taro.removeStorageSync(DEMO_KEY)
   _lastLoginFailAt = 0
   resolveLogin()
   return data
+}
+
+/* ---- V4.1 一键体验（每次点击后端新建一个隔离的临时账号，到期自动清除） ---- */
+
+export interface DemoSession {
+  expires_at: string
+  ttl_hours: number
+  llm_daily_limit: number
+}
+
+export interface DemoLoginResponse extends LoginResponse {
+  demo: DemoSession
+}
+
+/** 一键体验：拿到体验账号的 token 后与邮箱登录一样保存并解除登录等待 */
+export async function demoLogin(): Promise<DemoLoginResponse> {
+  const data = await authRequest<DemoLoginResponse>('/auth/demo-login', {})
+  if (!data?.token) {
+    throw new AuthApiError('体验账号创建失败，请稍后重试')
+  }
+  setToken(data.token)
+  setCachedUser(data.user)
+  Taro.removeStorageSync(LOGIN_EMAIL_KEY)
+  Taro.setStorageSync(DEMO_KEY, data.demo)
+  _lastLoginFailAt = 0
+  resolveLogin()
+  return data
+}
+
+/** 当前是否在用体验账号（已到期的记录顺手清掉） */
+export function getDemoSession(now: number = Date.now()): DemoSession | null {
+  const raw = Taro.getStorageSync(DEMO_KEY) as DemoSession | ''
+  if (!raw || !raw.expires_at) return null
+  const exp = Date.parse(raw.expires_at)
+  if (!Number.isFinite(exp) || exp <= now) {
+    Taro.removeStorageSync(DEMO_KEY)
+    return null
+  }
+  return raw
+}
+
+/** 一键体验失败时给门头页显示的话（体验未开放 / 太频繁 / 网络） */
+export function demoLoginErrorMessage(err: unknown): string {
+  const e = err as AuthApiError
+  if (e?.code === 4003) return '体验通道暂时没有开放，请先用邮箱登录。'
+  if (e?.code === 4290 || e?.statusCode === 429) return e.message || '体验的人有点多，请稍后再试，或用邮箱登录。'
+  return e?.message || '体验账号创建失败，请稍后重试'
 }
 
 /**
@@ -281,6 +331,7 @@ export async function verifyEmailCode(email: string, code: string): Promise<Logi
 export function logout() {
   clearToken()
   Taro.removeStorageSync(LOGIN_EMAIL_KEY)
+  Taro.removeStorageSync(DEMO_KEY)
   _lastRedirectAt = 0
   void Promise.resolve(Taro.reLaunch({ url: LOGIN_PAGE_URL })).catch(() => undefined)
 }

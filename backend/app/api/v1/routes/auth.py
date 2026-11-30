@@ -5,7 +5,7 @@ from fastapi import APIRouter, Request
 from app.core.config import get_settings
 from app.models.common import ApiResponse
 from app.models.user import EmailSendCodeRequest, EmailVerifyRequest
-from app.services import email_otp_service
+from app.services import demo_service, email_otp_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -35,3 +35,10 @@ async def verify_email_code(req: EmailVerifyRequest, request: Request):
         req.email, req.code, get_client_ip(request)
     )
     return ApiResponse.success(data=result.model_dump())
+
+
+@router.post("/demo-login", response_model=ApiResponse)
+async def demo_login(request: Request):
+    """V4.1 一键体验：新建一个隔离的临时体验账号并签发与之同寿命的 JWT（DEMO_LOGIN_ENABLED 控制）。"""
+    data = await demo_service.demo_login(get_client_ip(request))
+    return ApiResponse.success(data=data)
