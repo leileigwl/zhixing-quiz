@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, Response
 
@@ -12,6 +12,7 @@ from app.core.auth import get_current_user
 from app.core.rate_limit import check_rate_limit_async
 from app.models.common import ApiResponse
 from app.models.study import (
+    BulkExtractRequest,
     DraftRequest,
     ExtractRequest,
     FlagRequest,
@@ -37,8 +38,13 @@ def _ok(data=None) -> ApiResponse:
 
 
 @router.get("/sets", response_model=ApiResponse)
-async def list_sets(user_id: int = Depends(get_current_user)):
-    return _ok({"items": await study_service.list_sets(user_id)})
+async def list_sets(
+    limit: Optional[int] = Query(None, ge=1, le=100),
+    cursor: Optional[str] = Query(None, max_length=200),
+    user_id: int = Depends(get_current_user),
+):
+    """不带参数时返回全部（兼容旧前端，走缓存）；带 limit 时 keyset 分页，用返回的 next_cursor 翻下一页。"""
+    return _ok(await study_service.list_sets(user_id, limit=limit, cursor=cursor))
 
 
 @router.post("/sets/import", response_model=ApiResponse)
@@ -80,6 +86,30 @@ async def import_set(
 @router.get("/sets/{set_id}", response_model=ApiResponse)
 async def get_set(set_id: str, user_id: int = Depends(get_current_user)):
     return _ok(await study_service.get_set_detail(user_id, set_id))
+
+
+@router.get("/sets/{set_id}/tree", response_model=ApiResponse)
+async def get_set_tree(set_id: str, user_id: int = Depends(get_current_user)):
+    """V4.1 章节树：书 → 章 → 小节（块数 / token 估算），结构不变，走 Redis 缓存。"""
+    return _ok(await study_service.get_set_tree(user_id, set_id))
+
+
+@router.post("/sets/{set_id}/extract", response_model=ApiResponse)
+async def bulk_extract(set_id: str, req: BulkExtractRequest, user_id: int = Depends(get_current_user)):
+    """V4.1 整书按需扇出：chapter_ids 指定章节，或 first_n 取前 N 章（都不传默认前 2 章）。"""
+    await check_rate_limit_async(f"study:bulk:{user_id}", 10, 60, "批量解析请求过于频繁，请稍后再试")
+    return _ok(
+        await study_service.bulk_extract(
+            user_id, set_id, chapter_ids=req.chapter_ids, first_n=req.first_n, mode=req.mode,
+            granularity=req.granularity, requirements=req.requirements,
+        )
+    )
+
+
+@router.get("/sets/{set_id}/progress", response_model=ApiResponse)
+async def get_set_progress(set_id: str, user_id: int = Depends(get_current_user)):
+    """V4.1 整书抽取进度：done / total / failed 与每章状态。"""
+    return _ok(await study_service.get_set_progress(user_id, set_id))
 
 
 @router.delete("/sets/{set_id}", response_model=ApiResponse)
@@ -126,6 +156,24 @@ async def save_preview(
 @router.post("/chapters/{chapter_id}/preview/confirm", response_model=ApiResponse)
 async def confirm_preview(chapter_id: str, user_id: int = Depends(get_current_user)):
     return _ok(await study_service.confirm_preview(user_id, chapter_id, None))
+
+
+@router.get("/jobs", response_model=ApiResponse)
+async def list_jobs(
+    status: Optional[str] = Query(None, pattern="^(queued|running|succeeded|failed|dead)$"),
+    cursor: Optional[str] = Query(None, max_length=40),
+    limit: int = Query(20, ge=1, le=100),
+    user_id: int = Depends(get_current_user),
+):
+    """V4.1 我的后台任务（status=dead 即死信列表），keyset 分页。"""
+    return _ok(await study_service.list_jobs(user_id, status=status, cursor=cursor, limit=limit))
+
+
+@router.post("/jobs/{job_id}/replay", response_model=ApiResponse)
+async def replay_job(job_id: str, user_id: int = Depends(get_current_user)):
+    """V4.1 owner 重放失败 / 死信任务。"""
+    await check_rate_limit_async(f"study:replay:{user_id}", 10, 60, "重试过于频繁，请稍后再试")
+    return _ok(await study_service.replay_job(user_id, job_id))
 
 
 @router.get("/tasks/{task_id}", response_model=ApiResponse)
@@ -181,8 +229,12 @@ async def flag_answer(
 
 
 @router.get("/reviews/due", response_model=ApiResponse)
-async def due_reviews(user_id: int = Depends(get_current_user)):
-    return _ok(await study_service.due_reviews(user_id))
+async def due_reviews(
+    limit: int = Query(50, ge=1, le=100),
+    cursor: Optional[str] = Query(None, max_length=200),
+    user_id: int = Depends(get_current_user),
+):
+    return _ok(await study_service.due_reviews(user_id, limit=limit, cursor=cursor))
 
 
 @router.post("/reviews/{question_uid}/grade-and-settle", response_model=ApiResponse)

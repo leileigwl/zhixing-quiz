@@ -1,9 +1,21 @@
 # Session handoff：交接清单
 
-> 最后更新：2026-11-30 13:05 CST（**V4.0 Slice 1–4 + 1 分制 + MOVEPOP + Agent 层**：分支 `feat/v40-workbench-backend`，仅本地提交，未 push / 未上线）
+> 最后更新：2026-12-01 CST（**V4.1 后端层：整书切分 + 缓存 + 队列可靠性**，分支 `feat/v41-bigfile-cache-queue`）；上一条：2026-11-30 13:05 CST（V4.0 Slice 1–4 + 1 分制 + MOVEPOP + Agent 层）
 
 > 线上现状（main 合入记录）：V3.0 已于 2026-11-26 上线 main `6fa6ccb`（study.leileigwl.cn）；回滚 `cp -a /var/www/zhixing-quiz/h5.bak-20261126-1052/. /var/www/zhixing-quiz/h5/`。V4.0 另起独立部署，不动 study 线上服务。
 
+## V4.1 后端层：大文件整书切分 + 缓存 + 消息队列可靠性（2026-12-01，分支 `feat/v41-bigfile-cache-queue`）
+
+> 用户指令：TDD、无回归、不过度设计（不做分片 / 断点续传上传）、不引入 Celery / Kafka / ORM；CI 全绿后由本分支 PR 合并。设计与「为什么」见 [`ARCHITECTURE.md` V4.1 专节](ARCHITECTURE.md)。
+
+- [x] **A 整书切分**：上传上限 10MB → **20MB**（`KB_MAX_FILE_SIZE_MB`，nginx `22m`）；章（`outline_splitter`，新增 `Chapter N`、单段超长在句末切）→ 块（新 `chunker_service`：整句边界、token 上限 6000、重叠 200、章内小节标签），`study_chapter_chunks` 与章节同事务落库；无模型的旧章节在章节树里懒回填。纯文章 / 书按块逐块调模型、题目去重合并；有配套答案的章节仍整章一次（行为不变）。同一用户同一文件再次上传 → 复用已有学习集（`reused: true`），只补跑从未解析的章节。
+- [x] **B 缓存**：`app/core/cache.py` `get_or_load`（空值标记 / `SET NX` 互斥重建 / TTL 抖动 / Redis 故障回源）+ `invalidate`；接入学习集列表（120s + 写路径失效）与章节树（6h，删除失效）；讲义缓存加 TTL 抖动。
+- [x] **C 队列可靠性**：`study_jobs` 状态机（queued→running→succeeded/failed/dead，CAS 迁移）、`idem_key` 唯一索引、全抖动指数退避（最多 3 次）、死信（MySQL `dead` + Redis `zx:v4:jobs:dlq`）+ owner replay、两条 ARQ 队列（默认队列 = 交卷批改 / 单章交互拆题；`arq:queue:bulk` = 整书批量，主 worker 进程内嵌 bulk 消费池，部署不用改）、per-user 在途窗口（MySQL 积压 + `users` 行锁补位，默认 2）、5 分钟巡检 cron（卡死回收 / 丢失重投 / 补窗口）。交卷批改与单章拆题都改走状态机；V4.0 旧 ARQ 函数保留兼容已入队消息。
+- [x] **D 库优化**：5 个复合索引（`INDEX_MIGRATIONS` 启动幂等补齐 + `deploy/sql/v41-indexes.sql` 可在线手动先跑）；`/sets`、`/reviews/due`、`/jobs` keyset 分页（不带参数行为不变）；进度 / 章节树查询无 N+1。
+- [x] **新接口（前端层待接）**：`GET /study/sets/{id}/tree`、`POST /study/sets/{id}/extract`、`GET /study/sets/{id}/progress`、`GET /study/jobs`、`POST /study/jobs/{id}/replay`；`/sets/import` 响应新增 `reused`、`chapters[].chunk_count`；`/sets`、`/reviews/due` 响应新增 `next_cursor`。全部向后兼容。前端上传校验仍是 10MB（`frontend/src/services/knowledgeUpload.ts`），需前端层改为 20MB。
+- 闸门（本地）：`uv run ruff check app tests` ✓；`uv run pytest -q`（MariaDB 11.8 + Redis 7）**266 passed, 2 skipped**（基线 212 passed）；不带 MySQL / Redis 时 247 passed / 21 skipped。CI backend job 新增 Redis 7 service 与 `ZQ_IT_REDIS_URL`（ARQ 真队列集成测试）。
+- **未实机验证**：线上 MySQL 8 上的 `v41-indexes.sql` 执行耗时（CI 用 MySQL 8 跑契约测试）；真实大模型对整本书逐块拆题的耗时与费用；生产 worker 内嵌 bulk 消费池的内存占用（worker `mem_limit: 384m`）。
+- 上线注意：线上 `backend/.env` 若显式写了 `KB_MAX_FILE_SIZE_MB=10` 需改为 20，并同步 nginx `client_max_body_size 22m`（V4 独立实例 nginx 已是 30m）；大库先低峰执行 `deploy/sql/v41-indexes.sql`。V4 独立实例 `v4-worker`（`mem_limit 320m`）默认会在同进程内嵌 bulk 消费池，bulk 队列键 `arq:queue:bulk` 同样落在 db3，与 V3 隔离；上线后观察内存，紧张时调小 `ARQ_BULK_MAX_JOBS`。
 ## V4 独立实例上线（2026-12-01 CST · 分支 `deploy/v4-independent-instance`）
 - 线上：`https://zhixing.leileigwl.cn`（main `123aad6` 构建），与 V3 `study.leileigwl.cn` 并存、互不影响。部署方式见 [`deploy/v4/README.md`](../deploy/v4/README.md)。
 - 服务器：代码 `/opt/zhixing-v4/app`；密钥 `/opt/zhixing-v4/backend.env` + `llm-secrets.env`（chmod 600，不入库）；compose 项目 `zhixing-v4`（`v4-api` 127.0.0.1:8020、`v4-worker`）；镜像 `zhixing-v4-backend:123aad6` / `:prod`；库 `zhixing_v4` + 用户 `zhixing_v4@%`；Redis db3；H5 `/var/www/zhixing-v4/h5`；Nginx `sites-available/zhixing-v4.conf`；Let's Encrypt 证书 `zhixing.leileigwl.cn`（certbot.timer 自动续期）。

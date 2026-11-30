@@ -1,7 +1,8 @@
 """本地秒级章节目录切分器（不调用 LLM）。
 
-优先级：Markdown 标题 → 中文「第X章/节/讲/课/篇」→ 「一、」「1.」行首编号标题 → 整篇 1 章。
-超长章节按段落切为「标题（续 n）」，避免单次 AI 拆解超时。
+优先级：Markdown 标题 → 中文「第X章/节/讲/课/篇」→ 英文「Chapter N」→ 「一、」「1.」行首编号标题 → 整篇 1 章。
+超长章节按段落切为「标题（续 n）」（固定窗口兜底），单段超长时在窗口内最后一个句末切，避免单次 AI 拆解超时。
+章内再按 token 上限分块见 chunker_service（V4.1）。
 """
 
 from __future__ import annotations
@@ -16,6 +17,9 @@ DEFAULT_MAX_CHARS = 20000
 _MD_HEADING = re.compile(r"^(#{1,3})\s+(.+?)\s*#*\s*$")
 _CN_CHAPTER = re.compile(
     r"^\s*(第[0-9一二三四五六七八九十百零〇两]+[章节讲课篇回部单元]+)[\s:：、.]*(.{0,40})$"
+)
+_EN_CHAPTER = re.compile(
+    r"^\s*(?:chapter|part|lecture|unit)\s+(?:\d{1,3}|[ivxlcdm]{1,8})\b.{0,60}$", re.IGNORECASE
 )
 _NUMBERED = re.compile(r"^\s*(?:[一二三四五六七八九十]+、|\d{1,2}[.、](?!\d))\s*\S.{0,40}$")
 
@@ -103,6 +107,15 @@ def _try_regex(lines: list[str], pattern: re.Pattern) -> list[tuple[str, str]] |
     return sections
 
 
+_SENTENCE_END = "。！？；!?;…\n"
+
+
+def _sentence_cut(para: str, max_chars: int) -> int:
+    window = para[:max_chars]
+    idx = max(window.rfind(ch) for ch in _SENTENCE_END)
+    return idx + 1 if idx >= max_chars // 2 else max_chars
+
+
 def _split_long(title: str, text: str, max_chars: int) -> list[tuple[str, str]]:
     if len(text) <= max_chars:
         return [(title, text)]
@@ -110,12 +123,13 @@ def _split_long(title: str, text: str, max_chars: int) -> list[tuple[str, str]]:
     chunks: list[str] = []
     current = ""
     for para in paragraphs:
-        while len(para) > max_chars:  # 单段超长：硬切
+        while len(para) > max_chars:  # 单段超长：窗口内最后一个句末切，找不到句末才硬切
             if current:
                 chunks.append(current)
                 current = ""
-            chunks.append(para[:max_chars])
-            para = para[max_chars:]
+            cut = _sentence_cut(para, max_chars)
+            chunks.append(para[:cut])
+            para = para[cut:]
         candidate = f"{current}\n\n{para}" if current else para
         if len(candidate) > max_chars:
             chunks.append(current)
@@ -135,6 +149,7 @@ def split_outline(
     sections = (
         _try_markdown(lines)
         or _try_regex(lines, _CN_CHAPTER)
+        or _try_regex(lines, _EN_CHAPTER)
         or _try_regex(lines, _NUMBERED)
         or [(fallback_title.strip() or "未命名", text.strip())]
     )
