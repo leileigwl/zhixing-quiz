@@ -1,6 +1,6 @@
 # ARCHITECTURE.md：技术与安全约束（V4.0 纯学习工作台版）
 
-> 状态：**V4.0 架构与工程规范已定稿（2026-11-29）；Slice 1–4 已实现（2026-11-30）**：V4 接口统一在 `/api/v1/study/*`，表名带 `study_` 前缀；V2 路由 / 服务 / chromadb 已移除（LangChain 保留为 LLM 层），V2 旧表仅可经 `deploy/sql/v4-drop-v2-tables.sql` 手动删除。  
+> 状态：**V4.0 架构与工程规范已定稿（2026-11-29）；Slice 1–4 已实现（2026-11-30）；V4.1 整书切分 / 缓存 / 队列可靠性已实现（2026-12-01，见下文专节）**：V4 接口统一在 `/api/v1/study/*`，表名带 `study_` 前缀；V2 路由 / 服务 / chromadb 已移除（LangChain 保留为 LLM 层），V2 旧表仅可经 `deploy/sql/v4-drop-v2-tables.sql` 手动删除。  
 > 从 V1–V3「RAG 随机出客观题」重构为「**结构化文档切分 + 双轨 AI 抽取/原文锚定拆解 + 纯采分点打勾批改 + 分轮重错 + 全局 Anki 单题队列**」。详情见 [`docs/02-design/system-architecture.md`](02-design/system-architecture.md)。
 
 ## 整体部署与开发形态
@@ -43,24 +43,95 @@ flowchart LR
   - **双层 TDD**：日常与 CI 跑严格 Red-Green-Refactor（Mock Repo + Fake LLM `pytest` + `Vitest` + `Playwright` Mock E2E），另设按需手动执行的 `backend/tests/evals/` 真实大模型黄金样本集评估；
   - **四角色分工**：Spec 架构 Agent → Backend TDD Agent（独立 worktree）∥ Frontend Component Agent（独立 worktree）→ QA/E2E & Security Agent。
 
+## V4.1 整书切分 · 缓存 · 队列可靠性（2026-12-01）
+
+> 目标：一本 ≤20MB 的书能一次上传、秒级出目录、按章按需交给 AI，且不重复花钱、不丢任务、不拖垮交卷批改。没有引入新组件（仍是 MySQL + Redis + ARQ），也不做分片 / 断点续传上传。
+
+```mermaid
+flowchart LR
+  U["上传 ≤20MB<br/>sha256 去重"] --> P["解析全文<br/>pdf/docx/md/txt"]
+  P --> O["第一层：章<br/>outline_splitter<br/>MD 标题 / 第X章 / Chapter N / 编号 / 固定窗口兜底"]
+  O --> K["第二层：块<br/>chunker_service<br/>整句边界 · token 上限 · 小重叠"]
+  K --> DB[("learning_chapters<br/>study_chapter_chunks<br/>同一事务落库")]
+  DB --> T["GET /sets/{id}/tree<br/>Redis cache-aside"]
+  DB --> F["POST /sets/{id}/extract<br/>按需选章 / 前 N 章"]
+  F --> J[("study_jobs<br/>每章一个任务")]
+```
+
+**A. 大文件 / 整书切分**
+- 两层切分：章是学习与抽取的单位（不变），块是「一次 LLM 调用」的单位。块只存 `start/end offset + token 估算 + sha256`，不复制正文；章节、分块同一事务写入。
+- token 估算不依赖分词器（CJK≈1 字 1 token，其余≈4 字符 1 token，偏保守）；块永远在句末切（。！？；… / 后随空白的 `.`），只有无标点的超长片段才硬切；相邻块重叠尾部整句（默认 ≤200 token），因果句不被拆散，起点严格前进不会死循环。
+- 抽取按需扇出：导入默认只排前 2 章，其余由用户在章节树里选（`/sets/{id}/extract`），进度看 `/sets/{id}/progress`（done / total / failed + 每章状态，两条查询无 N+1）。
+- 不重复花钱三道闸：① 同一用户同一文件（sha256 → 同一 `file_id`）再次上传直接复用已有学习集；② 任务幂等键（见 C）挡住在途重复；③ 每块抽取结果按「块内容哈希 + 轨道 + 颗粒度 + 要求」缓存 7 天，重试 / 换书同内容不再调模型（用户主动「重新拆题」时首轮绕过缓存）。
+
+**B. 缓存（`app/core/cache.py`，复用 `redis_client` 与讲义缓存的同一套键前缀 `zx:v4:*`）**
+
+| 问题 | 做法 | 为什么 |
+|---|---|---|
+| 穿透（查不存在 / 别人的 set） | 回源为 `None` 时写空值标记 `__zx_null__`，TTL 30s；键里带 `user_id` | 挡住反复打库，又不会把「刚创建」挡太久 |
+| 击穿（热点 key 过期） | `SET key:lock token NX EX 10` 只放一个请求回源，其余短轮询；等不到就直接回源 | 章节树回源要读整本书的分块，最怕并发重建；锁失败降级而不是报错 |
+| 雪崩（同批 key 同时过期） | TTL × [0.85, 1.15] 随机 | 一次导入写入的一批 key 错开过期 |
+| 一致性 | 先写库、后删缓存（导入 / 删除 / 开练 / 确认入库 / 错题卡变化都显式 DEL），列表 TTL 120s 兜底剩余竞态 | 简单可解释；最坏是 2 分钟内的计数延迟 |
+| Redis 故障 | 任何异常都直接回源 | 缓存不是可用性依赖 |
+
+缓存对象：学习集列表（易变，短 TTL + 写路径失效；命中时连「预置指南」检查都省掉）、章节树（导入后不变，6h）、讲义（原有，加 TTL 抖动）。进度接口不缓存（轮询要实时）。
+
+**C. 队列可靠性（ARQ + Redis，状态在 MySQL）**
+
+```mermaid
+stateDiagram-v2
+  [*] --> queued: submit（idem_key 唯一）
+  queued --> running: worker CAS claim
+  running --> succeeded
+  running --> queued: 可重试失败 · 全抖动指数退避
+  running --> failed: 不可重试（未配置模型 / 预算用完 / 资源不存在）
+  running --> dead: 重试 N 次仍失败 → 死信
+  failed --> queued: owner replay
+  dead --> queued: owner replay
+```
+
+```mermaid
+flowchart LR
+  API["API"] -->|"交卷批改 / 单章拆题"| H[["arq:queue（高）"]]
+  API -->|"整书批量"| B[("MySQL 积压<br/>next_run_at IS NULL")]
+  B -->|"每用户在途 ≤ N<br/>完成一个补一个"| L[["arq:queue:bulk（低）"]]
+  H --> W1["主 Worker<br/>max_jobs=10"]
+  L --> W2["bulk Worker 池<br/>max_jobs=4（同进程内嵌 / 可独立部署）"]
+  W1 & W2 --> S[("study_jobs 状态机")]
+  C["cron 每 5 分钟 sweep"] --> S
+```
+
+- **为什么状态放 MySQL**：Redis 里的 ARQ 消息只是「把 `job_id` 送到 worker」，丢了可以重投；状态、次数、错误、死信都在 MySQL，可查询、可审计、能跟业务数据一起看。每次状态迁移都是带前置状态的 `UPDATE ... WHERE status=?`（CAS），重复投递在 claim 处被挡掉 → 「至少一次投递 + 幂等消费」。
+- **幂等键** `sha256(user, op, target, content_hash, params)` 唯一索引：在途或已成功时重复提交直接复用；失败 / 死信或用户显式重跑才把同一行重置回 `queued`。
+- **重试**：错误分可重试（超时、5xx、连接、熔断）与不可重试；可重试按 `[0, base·2^(n-1)]` 全抖动退避重投，最多 `JOB_MAX_ATTEMPTS`（默认 3）次 → `dead`，同时 `LPUSH zx:v4:jobs:dlq` 供告警；`/jobs?status=dead` + `/jobs/{id}/replay` 由 owner 重放（没有管理员角色，按数据归属）。模型层自己的「重试→熔断→降级」仍在（秒级），任务层重试是分钟级、跨进程的第二层。
+- **优先级**：两条 ARQ 队列 = 两个独立并发池，bulk 再忙也占不到交卷批改的槽。默认在主 worker 进程里内嵌 bulk 消费者（部署不用改）；需要隔离时 `ARQ_EMBEDDED_BULK_WORKER=false` + `arq app.workers.arq_worker.BulkWorkerSettings`。
+- **per-user 并发上限**：批量任务先留在 MySQL 积压，`users` 行锁串行化补位，每个用户最多 `BULK_PER_USER_CONCURRENCY`（默认 2）个在途，完成一个补一个（滑动窗口）。一本 300 章的书不会把队列塞满、饿死别人，也不会在 Redis 里来回空转。
+- **巡检**：`running` 超过 `JOB_STALE_SECONDS`（worker 崩溃 / 超时被取消）按一次失败处理；已投递但 10 分钟没被消费的重投；补齐积压窗口。未启用 ARQ 的单进程模式，启动时把在途任务标记失败。
+
+**D. 库优化**
+- 热点查询各有索引兜底：到期复习 `(user_id, status, next_review_at)`（原有）；学习集列表的两个相关子查询 → `learning_chapters(set_id, extract_status)`、`study_review_cards(user_id, set_id, status)`；「继续上次」/ 个人统计 → `practice_rounds(user_id, status, updated_at)`、`study_answer_records(user_id, is_error)`；重复上传复用 → `learning_sets(user_id, material_file_id)`；任务 → `study_jobs(user_id, status, id)` / `(status, next_run_at)` / `(set_id, target_id, id)`。
+- 迁移方式不变：启动时 `INDEX_MIGRATIONS` 查 `INFORMATION_SCHEMA` 幂等补齐；大表上线前可在低峰期手动跑 `deploy/sql/v41-indexes.sql`（`ALGORITHM=INPLACE, LOCK=NONE` 在线加索引，可重复执行）。契约测试用 `EXPLAIN` 断言这些查询能用上索引。
+- 列表无 N+1：每个列表接口固定 1–2 条 SQL（相关子查询走索引、进度 / 章节树用 `GROUP BY` / `MAX(id) GROUP BY target_id` 一次取全）。
+- 会增长的列表用 keyset 分页：`/sets?limit=&cursor=` 按 `(COALESCE(last_studied_at, created_at), id)`，`/reviews/due` 按 `(next_review_at, id)`（复习过程中卡片会被挪到未来，OFFSET 翻页会跳页 / 重复），`/jobs` 按 `id`。不带参数时行为与旧版一致。
+
 ## 代码组织约束（单向依赖防改乱）
 
 ```text
 backend/app/
   api/v1/routes/   路由层：仅参数校验、JWT/ETag/Redis限流校验、调用 Service、返回 ApiResponse
   services/        业务层：哈希去重、目录切分、双轨抽取、批量批改、分轮重错、单题 SM-2、VectorIndexAdapter
-  workers/         Worker层：ARQ 异步抽取/批量批改任务 + 每小时 Cron 复习提醒扫表
+  workers/         Worker层：ARQ 统一任务入口 job_run（高 / bulk 两条队列）+ 复习提醒 cron + 任务巡检 cron
   llm/ + prompts/  AI 层：Provider无关结构化调用器、JSON提取容错、双轨拆题与采分点打勾 Prompt
   repositories/    数据层：仅放 aiomysql 参数化 SQL 读写与 FOR UPDATE 事务，禁止业务逻辑
   models/          数据契约：Pydantic v2 请求/响应、ExtractionResult、RubricGradeResult
-  core/            基础设施：config（安全门禁）、db（GET_LOCK 幂等 DDL）、redis_client、auth、rate_limit
+  core/            基础设施：config（安全门禁）、db（GET_LOCK 幂等 DDL）、redis_client、cache（V4.1 cache-aside）、auth、rate_limit
 ```
 
 ## 安全与数据隔离红线（上线强约束）
 
 - **全站工作台接口强制 JWT 鉴权**：除 `/health`、`/auth/email/*`、非生产 `/user/dev-login` 外，所有学习集、章节、预览确认、盲答草稿、交卷批改、Anki 复习及个人接口均强制通过 `get_current_user` 校验 HS256 JWT 并核验 `user_id` 归属（越权返回 `403` / `code=4003`）。
 - **H5 Markdown 渲染防 XSS**：所有用户上传解析出的讲义原文、标准答案与 AI 输出在 H5 渲染前必须经过 `DOMPurify` 白名单清洗，禁止执行任何内联脚本或未授权链接协议。
-- **上传安全与限流**：单文件 ≤10MB、文件名清洗、服务端 UUID 存储、`.docx` 解压体积校验防压缩炸弹、头像魔数校验（拒 SVG ≤2MB）；AI 抽取/批改接口通过 Redis Lua 滑动窗口限流。
+- **上传安全与限流**：单文件 ≤20MB（V4.1，nginx `client_max_body_size 22m`）、文件名清洗、服务端 UUID 存储、`.docx` 解压体积校验防压缩炸弹、头像魔数校验（拒 SVG ≤2MB）；AI 抽取/批改接口通过 Redis Lua 滑动窗口限流。
 - **生产密钥与开发接口门禁**：`APP_ENV=production` 强校验 `JWT_SECRET >= 32` 且非默认值，彻底封禁 `/api/v1/user/dev-login`（返回 `403`）；新用户《学习方法指南》初始进度强制为 0，禁止造假曲线/保持率数据。
 
 ## 哪些技术不能引入（硬性禁止）

@@ -150,7 +150,7 @@ class WorkerSettings:
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     timezone = ZoneInfo("Asia/Shanghai")
     max_jobs = 10
-    job_timeout = 300
+    job_timeout = 600  # V4.1 单章交互拆题按块多次调用模型，300s 偏紧
     keep_result = 300
 
 
