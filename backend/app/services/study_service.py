@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
+import json
 import os
 import uuid
 from datetime import datetime
 from typing import Any, Optional
 
 import structlog
+from fastapi.encoders import jsonable_encoder
 
 from app.agent import budget as llm_budget
 from app.agent import llm_cache
+from app.core import cache
 from app.core.config import get_settings
 from app.core.exceptions import (
     InvalidUploadError,
@@ -23,7 +28,6 @@ from app.core.redis_client import (
     cache_delete,
     cache_get_json,
     cache_set_json,
-    get_arq_pool,
     get_redis,
 )
 from app.llm import study_llm
@@ -34,10 +38,13 @@ from app.models.study import (
     RubricGradeResult,
     RubricItem,
 )
+from app.repositories import job_repository
 from app.repositories import study_repository as repo
 from app.services import (
     anchor_service,
+    chunker_service,
     grading_service,
+    job_queue,
     outline_splitter_service,
     qa_parser_service,
     round_logic,
@@ -50,17 +57,56 @@ logger = structlog.get_logger()
 
 DEFAULT_PRESELECT_CHAPTERS = 2
 CHAPTER_CACHE_TTL = 3600
+SET_LIST_CACHE_TTL = 120
+TREE_CACHE_TTL = 6 * 3600
+EXTRACT_CACHE_TTL = 7 * 24 * 3600
 MAX_CHAPTERS_PER_SET = 300
-_background: set[asyncio.Task] = set()
+MAX_PAGE_SIZE = 100
+# 与 job_queue 共用同一个集合：单测的 _drain 等的就是它
+_background: set[asyncio.Task] = job_queue._background
 
 
 def chapter_cache_key(chapter_id: str) -> str:
     return f"zx:v4:chapter:{chapter_id}"
 
 
+def set_list_cache_key(user_id: int) -> str:
+    return f"zx:v4:sets:{user_id}"
+
+
+def tree_cache_key(user_id: int, set_id: str) -> str:
+    return f"zx:v4:tree:{user_id}:{set_id}"
+
+
 async def invalidate_chapter_cache(*chapter_ids: str) -> None:
     for chapter_id in chapter_ids:
         await cache_delete(chapter_cache_key(chapter_id))
+
+
+async def invalidate_set_list(user_id: int) -> None:
+    """学习集列表的写路径（导入 / 删除 / 开练 / 确认入库 / 错题卡变化）提交后显式失效。"""
+    await cache.invalidate(set_list_cache_key(user_id))
+
+
+def chapter_content_hash(chapter: dict) -> str:
+    raw = f"{chapter.get('handout_markdown') or ''}\x00{chapter.get('answer_text') or ''}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _encode_cursor(sort_value: Any, row_id: int) -> str:
+    raw = json.dumps([jsonable_encoder(sort_value), int(row_id)])
+    return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+
+def _decode_cursor(cursor: Optional[str]) -> Optional[tuple[datetime, int]]:
+    if not cursor:
+        return None
+    try:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        sort_value, row_id = json.loads(base64.urlsafe_b64decode(padded.encode()).decode())
+        return datetime.fromisoformat(str(sort_value)), int(row_id)
+    except (ValueError, TypeError) as exc:
+        raise KnowledgeBaseError("分页游标无效") from exc
 
 
 def _uid(prefix: str) -> str:
@@ -69,22 +115,6 @@ def _uid(prefix: str) -> str:
 
 def _now() -> datetime:
     return datetime.now().replace(microsecond=0)
-
-
-def _spawn(coro) -> None:
-    task = asyncio.create_task(coro)
-    _background.add(task)
-    task.add_done_callback(_background.discard)
-
-
-async def _dispatch(job_name: str, runner, *args) -> None:
-    """ARQ 可用时入队，否则进程内后台执行（本地开发 / 单测）。"""
-    settings = get_settings()
-    pool = get_arq_pool()
-    if settings.enable_arq_queue and pool is not None:
-        await pool.enqueue_job(job_name, *args, _job_id=f"study:{args[0]}")
-    else:
-        _spawn(runner(*args))
 
 
 # ------------------------------------------------------------------ 上传校验 / 文件
@@ -207,6 +237,22 @@ def _question_rows(questions: list[ExtractedQuestion], origin: str) -> list[dict
 # ------------------------------------------------------------------ 导入
 
 
+def _build_chunks(text: str, title: str) -> list[chunker_service.Chunk]:
+    settings = get_settings()
+    return chunker_service.build_chapter_chunks(
+        text, chapter_title=title, max_tokens=settings.study_chunk_max_tokens,
+        overlap_tokens=settings.study_chunk_overlap_tokens,
+    )
+
+
+def _select_chapters(chapters: list[dict], extract: str) -> Optional[list[str]]:
+    if extract == "all":
+        return [c["chapter_id"] for c in chapters]
+    if extract == "none":
+        return []
+    return [c["chapter_id"] for c in chapters[:DEFAULT_PRESELECT_CHAPTERS]]
+
+
 async def import_set(
     *, user_id: int, material: tuple[str, bytes], answer: Optional[tuple[str, bytes]] = None,
     title: str = "", mode: str = "auto", granularity: Optional[str] = None, requirements: str = "",
@@ -216,6 +262,14 @@ async def import_set(
     answer_id, answer_text = None, None
     if answer is not None:
         answer_id, _, answer_text = await _ingest_file(user_id, *answer)
+
+    granularity = granularity or await repo.get_default_granularity(user_id)
+
+    # V4.1：同一用户重复上传同一份文件（sha256 → 同一 file_id）直接复用已有学习集，不重复切分、不重复调 LLM
+    existing = await repo.find_set_by_files(user_id, material_id, answer_id)
+    if existing is not None:
+        return await _reuse_set(user_id, existing, extract=extract, mode=mode, granularity=granularity,
+                                requirements=requirements)
 
     fallback_title = title.strip() or os.path.splitext(material_name)[0] or "未命名学习集"
     outline = outline_splitter_service.split_outline(material_text, fallback_title=fallback_title)
@@ -230,51 +284,82 @@ async def import_set(
     else:
         source_mode = "book_mixed"
 
+    # 章 → token 上限分块（整书可能上千块，放线程里算，避免阻塞事件循环）
+    chunk_lists = await asyncio.to_thread(lambda: [_build_chunks(c.text, c.title) for c in outline])
+
     set_id = _uid("set")
     chapters = [
         {"chapter_id": _uid("ch"), "order_index": c.order_index, "title": c.title,
-         "handout_markdown": c.text, "answer_text": a}
-        for c, a in zip(outline, answers, strict=True)
+         "handout_markdown": c.text, "answer_text": a, "chunks": chunks}
+        for c, a, chunks in zip(outline, answers, chunk_lists, strict=True)
     ]
     await repo.create_set_with_chapters(
         set_id=set_id, user_id=user_id, title=fallback_title[:255], source_mode=source_mode,
         is_starter=False, material_file_id=material_id, answer_file_id=answer_id, chapters=chapters,
     )
+    await invalidate_set_list(user_id)
 
-    granularity = granularity or await repo.get_default_granularity(user_id)
-    if extract == "all":
-        selected = chapters
-    elif extract == "none":
-        selected = []
-    else:
-        selected = chapters[:DEFAULT_PRESELECT_CHAPTERS]
-    task_ids = []
-    for ch in selected:
-        task_ids.append(
-            await start_extract(user_id, ch["chapter_id"], mode=mode, granularity=granularity,
-                                requirements=requirements)
-        )
+    selected = _select_chapters(chapters, extract)
+    bulk = await bulk_extract(
+        user_id, set_id, chapter_ids=selected, mode=mode, granularity=granularity,
+        requirements=requirements,
+    ) if selected else {"queued": [], "skipped": []}
+    queued_ids = {q["chapter_id"] for q in bulk["queued"]}
     return {
         "set_id": set_id,
         "title": fallback_title[:255],
         "source_mode": source_mode,
+        "reused": False,
         "chapters": [
             {"chapter_id": c["chapter_id"], "order_index": c["order_index"], "title": c["title"],
-             "char_count": len(c["handout_markdown"]),
-             "extract_status": "extracting" if c in selected else "outlined"}
+             "char_count": len(c["handout_markdown"]), "chunk_count": len(c["chunks"]),
+             "extract_status": "extracting" if c["chapter_id"] in queued_ids else "outlined"}
             for c in chapters
         ],
-        "task_ids": task_ids,
+        "task_ids": [q["task_id"] for q in bulk["queued"]],
     }
 
 
-# ------------------------------------------------------------------ 拆题
+async def _reuse_set(
+    user_id: int, existing: dict, *, extract: str, mode: str, granularity: str, requirements: str
+) -> dict:
+    set_id = existing["set_id"]
+    states = await repo.list_chapter_states(user_id, set_id)
+    selected = _select_chapters(states, extract)
+    # 只补跑从未解析过的章节；已解析 / 解析中的章节原样复用
+    selected = [c for c in selected if c in {s["chapter_id"] for s in states if s["extract_status"] == "outlined"}]
+    bulk = await bulk_extract(
+        user_id, set_id, chapter_ids=selected, mode=mode, granularity=granularity, requirements=requirements,
+    ) if selected else {"queued": [], "skipped": []}
+    queued_ids = {q["chapter_id"] for q in bulk["queued"]}
+    logger.info("study_import_reused_set", user_id=user_id, set_id=set_id, queued=len(queued_ids))
+    return {
+        "set_id": set_id,
+        "title": existing["title"],
+        "source_mode": existing["source_mode"],
+        "reused": True,
+        "chapters": [
+            {"chapter_id": s["chapter_id"], "order_index": s["order_index"], "title": s["title"],
+             "char_count": int(s["char_count"] or 0),
+             "extract_status": "extracting" if s["chapter_id"] in queued_ids else s["extract_status"]}
+            for s in states
+        ],
+        "task_ids": [q["task_id"] for q in bulk["queued"]],
+    }
+
+
+# ------------------------------------------------------------------ 拆题（V4.1：可靠任务队列 + 分块抽取）
+
+
+def _extract_params(mode: str, granularity: str, requirements: str) -> dict:
+    return {"mode": mode, "granularity": granularity, "requirements": requirements}
 
 
 async def start_extract(
     user_id: int, chapter_id: str, *, mode: str = "auto", granularity: Optional[str] = None,
     requirements: str = "",
 ) -> str:
+    """单章交互拆题：高优先级队列；用户显式点「重新拆题」时允许对同一内容再跑一次（force）。"""
     chapter = await repo.get_chapter(user_id, chapter_id)
     if chapter is None:
         raise ResourceNotFoundError("章节不存在")
@@ -283,10 +368,69 @@ async def start_extract(
     await invalidate_chapter_cache(chapter_id)
     granularity = granularity or await repo.get_default_granularity(user_id)
     task_id = _uid("task")
+    params = _extract_params(mode, granularity, requirements)
+    # 已有预览再点「重新拆题」= 用户想要新结果：首轮不读分块抽取缓存
+    params["fresh"] = chapter["extract_status"] == "preview"
+    result = await job_queue.submit(
+        user_id=user_id, op=job_queue.OP_EXTRACT, target_id=chapter_id,
+        content_hash=chapter_content_hash(chapter), params=params,
+        queue=job_queue.HIGH, set_id=chapter["set_id"], task_id=task_id, force=True,
+    )
+    if not result.created:  # 同一内容同一参数的任务已在途：复用它的进度
+        return result.job.get("task_id") or task_id
     await repo.create_task(task_id, user_id, "extract_chapter", chapter_id, 1)
-    await _dispatch("job_study_extract", run_extract_job, task_id, user_id, chapter_id, mode,
-                    granularity, requirements)
+    await job_queue.start(result)
     return task_id
+
+
+async def bulk_extract(
+    user_id: int, set_id: str, *, chapter_ids: Optional[list[str]] = None, first_n: Optional[int] = None,
+    mode: str = "auto", granularity: Optional[str] = None, requirements: str = "",
+) -> dict:
+    """整书按需扇出：每章一个低优先级任务；只认 outlined / failed 章节，其余返回 skipped（不重复跑 LLM）。"""
+    if await repo.get_set(user_id, set_id) is None:
+        raise ResourceNotFoundError("学习集不存在")
+    states = await repo.list_chapter_states(user_id, set_id)
+    by_id = {s["chapter_id"]: s for s in states}
+    if chapter_ids is None:
+        n = first_n if first_n is not None else DEFAULT_PRESELECT_CHAPTERS
+        chapter_ids = [s["chapter_id"] for s in states[: max(0, n)]]
+    granularity = granularity or await repo.get_default_granularity(user_id)
+    params = _extract_params(mode, granularity, requirements)
+
+    queued: list[dict] = []
+    skipped: list[dict] = []
+    wanted = []
+    for cid in dict.fromkeys(chapter_ids):  # 去重且保序
+        state = by_id.get(cid)
+        if state is None:
+            skipped.append({"chapter_id": cid, "reason": "not_found"})
+        elif state["extract_status"] not in ("outlined", "failed"):
+            skipped.append({"chapter_id": cid, "reason": state["extract_status"]})
+        else:
+            wanted.append(cid)
+    contents = {c["chapter_id"]: c for c in await repo.get_chapters_content(user_id, wanted)}
+    results = []
+    for cid in wanted:
+        if not await repo.claim_chapter_for_extract(cid, user_id, allowed=("outlined", "failed")):
+            skipped.append({"chapter_id": cid, "reason": "extracting"})
+            continue
+        task_id = _uid("task")
+        result = await job_queue.submit(
+            user_id=user_id, op=job_queue.OP_EXTRACT, target_id=cid,
+            content_hash=chapter_content_hash(contents[cid]), params=params, queue=job_queue.LOW,
+            set_id=set_id, task_id=task_id, force=True,
+        )
+        if not result.created:
+            skipped.append({"chapter_id": cid, "reason": "in_flight", "job_id": result.job["job_id"]})
+            continue
+        await repo.create_task(task_id, user_id, "extract_chapter", cid, 1)
+        results.append(result)
+        queued.append({"chapter_id": cid, "job_id": result.job["job_id"], "task_id": task_id})
+    await invalidate_chapter_cache(*(q["chapter_id"] for q in queued))
+    if results:
+        await job_queue.pump(user_id)  # 低优先级：只把 per-user 窗口内的任务投递出去，其余留在积压里
+    return {"queued": queued, "skipped": skipped}
 
 
 def _deterministic_questions(chapter: dict, mode: str) -> list[ExtractedQuestion]:
@@ -297,52 +441,153 @@ def _deterministic_questions(chapter: dict, mode: str) -> list[ExtractedQuestion
     return []
 
 
+async def _chapter_pieces(chapter: dict) -> list[str]:
+    """LLM 输入切片：有配套答案时整章一次（答案要和整章对齐）；否则按持久化的 token 分块逐块拆解。"""
+    handout = chapter["handout_markdown"]
+    if chapter.get("answer_text"):
+        return [handout]
+    rows = await repo.list_chunks(chapter["chapter_id"])
+    if rows and rows[-1]["end_offset"] <= len(handout):
+        spans = [(r["start_offset"], r["end_offset"]) for r in rows]
+    else:
+        spans = [(c.start, c.end) for c in _build_chunks(handout, chapter["title"])]
+    return [handout[s:e] for s, e in spans] or [handout]
+
+
+def _extract_cache_key(piece: str, track: str, granularity: str, requirements: str) -> str:
+    raw = json.dumps([chunker_service.content_hash(piece), track, granularity, requirements.strip()],
+                     ensure_ascii=False)
+    return "zx:v4:extract:" + hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _dedupe_questions(questions: list[ExtractedQuestion]) -> list[ExtractedQuestion]:
+    seen: set[str] = set()
+    unique = []
+    for q in questions:
+        key = "".join(q.stem.split()).lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(q)
+    return unique
+
+
+async def _llm_extract(
+    task_id: Optional[str], user_id: int, chapter: dict, mode: str, granularity: str, requirements: str,
+    *, use_cache: bool,
+) -> tuple[list[ExtractedQuestion], str]:
+    llm = study_llm.get_study_llm()
+    if llm is None:
+        raise ServiceUnavailableError(
+            "未配置 AI 模型：纯文章拆题需要先配置 LLM_API_KEY；也可以上传带「问/答/采分点」的配套答案文档"
+        )
+    track = "extract" if (chapter.get("answer_text") or mode == "extract") else "generate"
+    origin = "extracted" if track == "extract" else "generated_from_text"
+    pieces = await _chapter_pieces(chapter)
+    redis = get_redis()
+    collected: list[ExtractedQuestion] = []
+    last_error: Optional[Exception] = None
+    for idx, piece in enumerate(pieces, start=1):
+        if len(pieces) > 1 and task_id:
+            await repo.update_task(task_id, message=f"AI 正在拆解第 {idx}/{len(pieces)} 块")
+        key = _extract_cache_key(piece, track, granularity, requirements)
+        cached = await llm_cache.get_cached(redis, key) if use_cache else None
+        if cached and isinstance(cached.get("questions"), list):
+            collected.extend(ExtractedQuestion(**q) for q in cached["questions"])
+            continue
+        if not await _consume_budget(user_id):
+            raise ServiceUnavailableError("今天的 AI 调用次数已用完，明天再来，或上传带「问/答」的配套答案文档（不消耗 AI 额度）")
+        try:
+            result = await study_llm.run_extraction(
+                llm, track, piece, chapter.get("answer_text"), granularity, requirements,
+            )
+        except ValueError as exc:  # 某一块（目录页 / 版权页）拆不出题不影响其它块
+            if len(pieces) == 1:
+                raise
+            last_error = exc
+            continue
+        await llm_cache.set_cached(
+            redis, key, {"questions": [q.model_dump() for q in result.questions]}, ttl=EXTRACT_CACHE_TTL,
+        )
+        collected.extend(result.questions)
+        origin = result.source_origin
+    if not collected:
+        raise last_error or ValueError("AI 未能从该章节解析出题目")
+    return _dedupe_questions(collected), origin
+
+
+async def _extract_core(
+    task_id: Optional[str], user_id: int, chapter_id: str, mode: str, granularity: str, requirements: str,
+    *, use_cache: bool = False,
+) -> None:
+    """拆题主体：失败直接抛出，由调用方决定重试 / 判死 / 落库失败。"""
+    if task_id:
+        await repo.update_task(task_id, status="running", message="正在解析章节")
+    chapter = await repo.get_chapter(user_id, chapter_id)
+    if chapter is None:
+        raise ResourceNotFoundError("章节不存在")
+    questions = _deterministic_questions(chapter, mode)
+    origin = "extracted"
+    if not questions:
+        questions, origin = await _llm_extract(
+            task_id, user_id, chapter, mode, granularity, requirements, use_cache=use_cache,
+        )
+    for q in questions:
+        if not q.source_anchor or q.source_anchor not in chapter["handout_markdown"]:
+            q.source_anchor = anchor_service.best_anchor(chapter["handout_markdown"], q.standard_answer)
+    await repo.replace_questions(
+        chapter_id=chapter_id, set_id=chapter["set_id"], user_id=user_id, status="preview",
+        questions=_question_rows(questions, origin),
+    )
+    await repo.update_chapter_extract_state(
+        chapter_id, "preview", mode=mode, granularity=granularity, prompt=requirements[:500] or None,
+    )
+    await invalidate_chapter_cache(chapter_id)
+    if task_id:
+        await repo.update_task(task_id, status="completed", done=1,
+                               message=f"已解析出 {len(questions)} 道题，等待确认")
+
+
+_PUBLIC_ERRORS = (ServiceUnavailableError, ValueError, KnowledgeBaseError, ResourceNotFoundError)
+
+
+async def _extract_failed(task_id: Optional[str], chapter_id: str, exc: BaseException) -> None:
+    """任务最终失败要落库，不能让章节卡在 extracting。"""
+    message = str(exc) if isinstance(exc, _PUBLIC_ERRORS) else "解析失败，请稍后重试"
+    logger.warning("study_extract_failed", chapter_id=chapter_id, error=str(exc))
+    await repo.update_chapter_extract_state(chapter_id, "failed", error=message[:500])
+    await invalidate_chapter_cache(chapter_id)
+    if task_id:
+        await repo.update_task(task_id, status="failed", message="解析失败", error=message)
+
+
 async def run_extract_job(
     task_id: str, user_id: int, chapter_id: str, mode: str, granularity: str, requirements: str
 ) -> None:
-    await repo.update_task(task_id, status="running", message="正在解析章节")
+    """兼容入口（V4.0 已入队的 ARQ 消息 job_study_extract）：一次执行，失败即落库。"""
     try:
-        chapter = await repo.get_chapter(user_id, chapter_id)
-        if chapter is None:
-            raise ResourceNotFoundError("章节不存在")
-        questions = _deterministic_questions(chapter, mode)
-        origin = "extracted"
-        if not questions:
-            llm = study_llm.get_study_llm()
-            if llm is None:
-                raise ServiceUnavailableError(
-                    "未配置 AI 模型：纯文章拆题需要先配置 LLM_API_KEY；也可以上传带「问/答/采分点」的配套答案文档"
-                )
-            if not await _consume_budget(user_id):
-                raise ServiceUnavailableError("今天的 AI 调用次数已用完，明天再来，或上传带「问/答」的配套答案文档（不消耗 AI 额度）")
-            track = "extract" if (chapter.get("answer_text") or mode == "extract") else "generate"
-            result = await study_llm.run_extraction(
-                llm, track, chapter["handout_markdown"], chapter.get("answer_text"), granularity,
-                requirements,
-            )
-            questions, origin = result.questions, result.source_origin
-        for q in questions:
-            if not q.source_anchor or q.source_anchor not in chapter["handout_markdown"]:
-                q.source_anchor = anchor_service.best_anchor(
-                    chapter["handout_markdown"], q.standard_answer
-                )
-        await repo.replace_questions(
-            chapter_id=chapter_id, set_id=chapter["set_id"], user_id=user_id, status="preview",
-            questions=_question_rows(questions, origin),
-        )
-        await repo.update_chapter_extract_state(
-            chapter_id, "preview", mode=mode, granularity=granularity, prompt=requirements[:500] or None,
-        )
-        await invalidate_chapter_cache(chapter_id)
-        await repo.update_task(task_id, status="completed", done=1,
-                               message=f"已解析出 {len(questions)} 道题，等待确认")
-    except Exception as exc:  # 任务失败要落库，不能让章节卡在 extracting
-        message = str(exc) if isinstance(exc, (ServiceUnavailableError, ValueError, KnowledgeBaseError,
-                                                ResourceNotFoundError)) else "解析失败，请稍后重试"
-        logger.warning("study_extract_failed", chapter_id=chapter_id, error=str(exc))
-        await repo.update_chapter_extract_state(chapter_id, "failed", error=message[:500])
-        await invalidate_chapter_cache(chapter_id)
-        await repo.update_task(task_id, status="failed", message="解析失败", error=message)
+        await _extract_core(task_id, user_id, chapter_id, mode, granularity, requirements)
+    except Exception as exc:
+        await _extract_failed(task_id, chapter_id, exc)
+
+
+async def _job_extract(job: dict, attempt: int) -> None:
+    p = job["payload"]
+    await _extract_core(
+        job.get("task_id"), job["user_id"], job["target_id"], p.get("mode", "auto"),
+        p.get("granularity") or "medium", p.get("requirements", ""),
+        use_cache=not p.get("fresh") or attempt > 1,
+    )
+
+
+async def _job_extract_give_up(job: dict, exc: BaseException) -> None:
+    await _extract_failed(job.get("task_id"), job["target_id"], exc)
+
+
+async def _job_retry_notice(job: dict, attempt: int, delay: float) -> None:
+    if job.get("task_id"):
+        await repo.update_task(job["task_id"], status="running",
+                               message=f"第 {attempt} 次尝试失败，约 {max(1, round(delay))} 秒后自动重试")
 
 
 async def get_preview(user_id: int, chapter_id: str) -> dict:
@@ -397,20 +642,35 @@ async def confirm_preview(
         questions=rows, keep_uids=keep,
     )
     await invalidate_chapter_cache(chapter_id)
+    await invalidate_set_list(user_id)
     return {"chapter_id": chapter_id, "extract_status": "ready", "question_count": len(rows)}
 
 
 # ------------------------------------------------------------------ 学习集 / 章节读取
 
 
-async def list_sets(user_id: int) -> list[dict]:
+def _set_item(r: dict) -> dict:
+    item = {k: v for k, v in r.items() if not k.startswith("_")}
+    return {**item, "is_starter": bool(item["is_starter"]), "ready_chapters": int(item["ready_chapters"]),
+            "error_count": int(item["error_count"])}
+
+
+async def list_sets(user_id: int, *, limit: Optional[int] = None, cursor: Optional[str] = None) -> dict:
+    """学习集列表。默认（前端现状）整表返回并走 cache-aside；传 limit 时 keyset 分页、不缓存。"""
+    if limit is None and cursor is None:
+
+        async def load() -> list[dict]:
+            await ensure_starter_guide(user_id)  # 只在回源时检查：缓存命中说明早已预置
+            return jsonable_encoder([_set_item(r) for r in await repo.list_sets(user_id)])
+
+        items = await cache.get_or_load(set_list_cache_key(user_id), load, ttl=SET_LIST_CACHE_TTL)
+        return {"items": items or [], "next_cursor": None}
+
     await ensure_starter_guide(user_id)
-    rows = await repo.list_sets(user_id)
-    return [
-        {**r, "is_starter": bool(r["is_starter"]), "ready_chapters": int(r["ready_chapters"]),
-         "error_count": int(r["error_count"])}
-        for r in rows
-    ]
+    size = max(1, min(limit or 20, MAX_PAGE_SIZE))
+    rows = await repo.list_sets(user_id, limit=size, after=_decode_cursor(cursor))
+    next_cursor = _encode_cursor(rows[-1]["_sort_at"], rows[-1]["_id"]) if len(rows) == size else None
+    return {"items": jsonable_encoder([_set_item(r) for r in rows]), "next_cursor": next_cursor}
 
 
 async def get_set_detail(user_id: int, set_id: str) -> dict:
@@ -428,6 +688,131 @@ async def delete_set(user_id: int, set_id: str) -> None:
     await invalidate_chapter_cache(*chapter_ids)
     if not await repo.delete_set(user_id, set_id):
         raise ResourceNotFoundError("学习集不存在")
+    await cache.invalidate(set_list_cache_key(user_id), tree_cache_key(user_id, set_id))
+
+
+# ------------------------------------------------------------------ V4.1 章节树 / 整书进度 / 任务
+
+
+async def _load_tree(user_id: int, set_id: str) -> Optional[dict]:
+    info = await repo.get_set(user_id, set_id)
+    if info is None:
+        return None  # 不存在 / 不属于该用户 → 空值标记，防缓存穿透
+    states = await repo.list_chapter_states(user_id, set_id)
+    stats: dict[str, list[dict]] = {}
+    for row in await repo.chunk_stats(user_id, set_id):
+        stats.setdefault(row["chapter_id"], []).append(row)
+    missing = [s["chapter_id"] for s in states if s["chapter_id"] not in stats]
+    for ch in await repo.get_chapters_content(user_id, missing):  # V4.1 之前导入的章节：懒回填分块
+        chunks = _build_chunks(ch["handout_markdown"], ch["title"])
+        await repo.save_chunks(chapter_id=ch["chapter_id"], set_id=set_id, user_id=user_id, chunks=chunks)
+        grouped: dict[str, dict] = {}
+        for c in chunks:
+            g = grouped.setdefault(c.section_title, {"section_title": c.section_title, "chunk_count": 0,
+                                                     "token_estimate": 0})
+            g["chunk_count"] += 1
+            g["token_estimate"] += c.token_estimate
+        stats[ch["chapter_id"]] = list(grouped.values())
+    chapters = []
+    for s in states:
+        sections = [
+            {"title": r["section_title"], "chunk_count": int(r["chunk_count"]),
+             "token_estimate": int(r["token_estimate"] or 0)}
+            for r in stats.get(s["chapter_id"], [])
+        ]
+        chapters.append({
+            "chapter_id": s["chapter_id"], "order_index": s["order_index"], "title": s["title"],
+            "char_count": int(s["char_count"] or 0),
+            "chunk_count": sum(x["chunk_count"] for x in sections),
+            "token_estimate": sum(x["token_estimate"] for x in sections),
+            "sections": sections,
+        })
+    return jsonable_encoder({
+        "set_id": set_id, "title": info["title"], "chapter_count": len(chapters),
+        "token_estimate": sum(c["token_estimate"] for c in chapters), "chapters": chapters,
+    })
+
+
+async def get_set_tree(user_id: int, set_id: str) -> dict:
+    """章节树（书 → 章 → 小节 → 块数 / token）：导入后结构不变，长 TTL + 删除时失效。"""
+    tree = await cache.get_or_load(
+        tree_cache_key(user_id, set_id), lambda: _load_tree(user_id, set_id), ttl=TREE_CACHE_TTL,
+    )
+    if tree is None:
+        raise ResourceNotFoundError("学习集不存在")
+    return tree
+
+
+async def get_set_progress(user_id: int, set_id: str) -> dict:
+    """整书抽取进度（不缓存，前端轮询）：两次查询拿到全部章节状态 + 每章最新任务，无 N+1。"""
+    if await repo.get_set(user_id, set_id) is None:
+        raise ResourceNotFoundError("学习集不存在")
+    states = await repo.list_chapter_states(user_id, set_id)
+    jobs = await job_repository.latest_for_targets(user_id, set_id, job_queue.OP_EXTRACT)
+    counts = {"done": 0, "failed": 0, "running": 0, "queued": 0, "not_started": 0}
+    chapters = []
+    for s in states:
+        job = jobs.get(s["chapter_id"])
+        status = s["extract_status"]
+        if status in ("preview", "ready"):
+            state = "done"
+        elif status == "failed":
+            state = "failed"
+        elif status == "extracting":
+            state = "running" if job and job["status"] == "running" else "queued"
+        else:
+            state = "not_started"
+        counts[state] += 1
+        chapters.append({
+            "chapter_id": s["chapter_id"], "order_index": s["order_index"], "title": s["title"],
+            "extract_status": status, "state": state, "error": s.get("extract_error"),
+            "job_id": job["job_id"] if job else None, "job_status": job["status"] if job else None,
+            "attempts": int(job["attempts"]) if job else 0,
+            "max_attempts": int(job["max_attempts"]) if job else 0,
+        })
+    return {"set_id": set_id, "total": len(states), **counts, "chapters": chapters}
+
+
+def _job_view(job: dict) -> dict:
+    return jsonable_encoder({
+        k: job.get(k) for k in ("job_id", "op", "queue", "set_id", "target_id", "task_id", "status", "attempts",
+                                "max_attempts", "last_error", "next_run_at", "created_at", "updated_at")
+    })
+
+
+async def list_jobs(user_id: int, *, status: Optional[str], cursor: Optional[str], limit: int) -> dict:
+    size = max(1, min(limit, MAX_PAGE_SIZE))
+    before_id = None
+    if cursor:
+        try:
+            before_id = int(cursor)
+        except ValueError as exc:
+            raise KnowledgeBaseError("分页游标无效") from exc
+    rows = await job_repository.list_for_user(user_id, status=status, before_id=before_id, limit=size)
+    next_cursor = str(rows[-1]["id"]) if len(rows) == size else None
+    return {"items": [_job_view(r) for r in rows], "next_cursor": next_cursor}
+
+
+async def replay_job(user_id: int, job_id: str) -> dict:
+    """owner 重放死信 / 失败任务：先把业务对象恢复到「可执行」状态，再重置任务。"""
+    job = await job_repository.get(job_id, user_id)
+    if job is None:
+        raise ResourceNotFoundError("任务不存在")
+    if job["status"] not in ("dead", "failed"):
+        raise KnowledgeBaseError("只有失败或进入死信的任务可以重放")
+    task_id = _uid("task")
+    if job["op"] == job_queue.OP_EXTRACT:
+        if not await repo.claim_chapter_for_extract(job["target_id"], user_id, allowed=("failed", "outlined")):
+            raise KnowledgeBaseError("该章节当前不能重新解析（可能已重新解析或已确认入库）")
+        await invalidate_chapter_cache(job["target_id"])
+        await repo.create_task(task_id, user_id, "extract_chapter", job["target_id"], 1)
+    elif job["op"] == job_queue.OP_GRADE:
+        if not await repo.reopen_failed_round(user_id, job["target_id"]):
+            raise KnowledgeBaseError("该轮当前不能重新批改")
+        await repo.create_task(task_id, user_id, "grade_round", job["target_id"], 0)
+    result = await job_queue.replay(user_id, job_id, task_id=task_id)
+    await job_queue.start(result)
+    return {**_job_view(result.job), "task_id": task_id}
 
 
 async def _require_chapter(user_id: int, chapter_id: str) -> dict:
@@ -532,6 +917,7 @@ async def start_round(user_id: int, chapter_id: str, mode: str) -> dict:
         round_id=round_id, chapter_id=chapter_id, user_id=user_id, mode=actual_mode, question_uids=uids
     )
     await repo.touch_set(user_id, chapter["set_id"])
+    await invalidate_set_list(user_id)
     row = await repo.get_round(user_id, round_id)
     by_uid = {q["question_uid"]: q for q in active}
     return _round_view(row, [by_uid[u] for u in uids])
@@ -567,8 +953,16 @@ async def submit_round(user_id: int, round_id: str, answers: Optional[dict[str, 
     if not await repo.mark_round_grading(user_id, round_id, draft):
         raise KnowledgeBaseError("该轮已交卷，请勿重复提交")
     task_id = _uid("task")
+    # 交卷批改是用户在等的交互任务：高优先级队列。draft→grading 的 CAS 已保证同一轮只交一次
+    result = await job_queue.submit(
+        user_id=user_id, op=job_queue.OP_GRADE, target_id=round_id,
+        content_hash=hashlib.sha256(json.dumps(draft, ensure_ascii=False, sort_keys=True).encode()).hexdigest(),
+        params={}, queue=job_queue.HIGH, task_id=task_id, force=True,
+    )
+    if not result.created:
+        return {"round_id": round_id, "task_id": result.job.get("task_id") or task_id, "status": "grading"}
     await repo.create_task(task_id, user_id, "grade_round", round_id, len(row["question_uids"]))
-    await _dispatch("job_study_grade", run_grade_job, task_id, user_id, round_id)
+    await job_queue.start(result)
     return {"round_id": round_id, "task_id": task_id, "status": "grading"}
 
 
@@ -625,6 +1019,7 @@ async def activate_card(user_id: int, question: dict) -> None:
             cur, user_id=user_id, question_uid=question["question_uid"],
             chapter_id=question["chapter_id"], set_id=question["set_id"], state=state.model_dump(),
         )
+    await invalidate_set_list(user_id)
 
 
 async def suspend_card_if_new(user_id: int, question_uid: str) -> None:
@@ -636,36 +1031,60 @@ async def suspend_card_if_new(user_id: int, question_uid: str) -> None:
             cur, user_id=user_id, question_uid=question_uid, chapter_id=card["chapter_id"],
             set_id=card["set_id"], state={**card, "status": "suspended"},
         )
+    await invalidate_set_list(user_id)
+
+
+async def _grade_core(task_id: Optional[str], user_id: int, round_id: str) -> None:
+    """整章批改主体（失败抛出）。答题记录 upsert、错题卡 upsert，重试重跑是幂等的。"""
+    if task_id:
+        await repo.update_task(task_id, status="running", message="AI 正在批改")
+    row = await repo.get_round(user_id, round_id)
+    if row is None:
+        raise ResourceNotFoundError("练习轮次不存在")
+    questions = await repo.get_questions_by_uids(user_id, row["question_uids"])
+    draft = row.get("draft") or {}
+    total = len(questions)
+    for idx, question in enumerate(questions, start=1):
+        if task_id:
+            await repo.update_task(task_id, done=idx - 1, total=total,
+                                   message=f"AI 正在批改第 {idx}/{total} 题")
+        answer = str(draft.get(question["question_uid"], ""))
+        result, grader = await _grade_one(question, answer, user_id)
+        await repo.save_answer_record(
+            round_id=round_id, question_uid=question["question_uid"], user_id=user_id,
+            user_answer=answer, checks=[c.model_dump() for c in result.checks],
+            score=result.score, max_score=result.max_score, grader=grader,
+            auto_wrong=result.auto_wrong,
+        )
+        if result.auto_wrong:
+            await activate_card(user_id, question)
+    await repo.complete_round(round_id)
+    await invalidate_set_list(user_id)
+    if task_id:
+        await repo.update_task(task_id, status="completed", done=total, message="批改完成")
+
+
+async def _grade_failed(task_id: Optional[str], round_id: str, exc: BaseException) -> None:
+    logger.warning("study_grade_failed", round_id=round_id, error=str(exc))
+    await repo.set_round_status(round_id, "failed")
+    if task_id:
+        await repo.update_task(task_id, status="failed", message="批改失败", error=str(exc)[:500])
 
 
 async def run_grade_job(task_id: str, user_id: int, round_id: str) -> None:
-    await repo.update_task(task_id, status="running", message="AI 正在批改")
+    """兼容入口（V4.0 已入队的 ARQ 消息 job_study_grade）：一次执行，失败即落库。"""
     try:
-        row = await repo.get_round(user_id, round_id)
-        if row is None:
-            raise ResourceNotFoundError("练习轮次不存在")
-        questions = await repo.get_questions_by_uids(user_id, row["question_uids"])
-        draft = row.get("draft") or {}
-        total = len(questions)
-        for idx, question in enumerate(questions, start=1):
-            await repo.update_task(task_id, done=idx - 1, total=total,
-                                   message=f"AI 正在批改第 {idx}/{total} 题")
-            answer = str(draft.get(question["question_uid"], ""))
-            result, grader = await _grade_one(question, answer, user_id)
-            await repo.save_answer_record(
-                round_id=round_id, question_uid=question["question_uid"], user_id=user_id,
-                user_answer=answer, checks=[c.model_dump() for c in result.checks],
-                score=result.score, max_score=result.max_score, grader=grader,
-                auto_wrong=result.auto_wrong,
-            )
-            if result.auto_wrong:
-                await activate_card(user_id, question)
-        await repo.complete_round(round_id)
-        await repo.update_task(task_id, status="completed", done=total, message="批改完成")
+        await _grade_core(task_id, user_id, round_id)
     except Exception as exc:
-        logger.warning("study_grade_failed", round_id=round_id, error=str(exc))
-        await repo.set_round_status(round_id, "failed")
-        await repo.update_task(task_id, status="failed", message="批改失败", error=str(exc)[:500])
+        await _grade_failed(task_id, round_id, exc)
+
+
+async def _job_grade(job: dict, attempt: int) -> None:
+    await _grade_core(job.get("task_id"), job["user_id"], job["target_id"])
+
+
+async def _job_grade_give_up(job: dict, exc: BaseException) -> None:
+    await _grade_failed(job.get("task_id"), job["target_id"], exc)
 
 
 async def get_round_report(user_id: int, round_id: str) -> dict:
@@ -723,9 +1142,14 @@ async def flag_answer(user_id: int, round_id: str, question_uid: str, flagged: b
 # ------------------------------------------------------------------ Anki 复习
 
 
-async def due_reviews(user_id: int, limit: int = 50) -> dict:
-    cards = await repo.list_due_cards(user_id, _now(), limit)
+async def due_reviews(user_id: int, limit: int = 50, cursor: Optional[str] = None) -> dict:
+    limit = max(1, min(limit, MAX_PAGE_SIZE))
+    cards = await repo.list_due_cards(user_id, _now(), limit, after=_decode_cursor(cursor))
+    next_cursor = (
+        _encode_cursor(cards[-1]["next_review_at"], cards[-1]["_id"]) if len(cards) == limit else None
+    )
     return {
+        "next_cursor": next_cursor,
         "items": [
             {"question_uid": c["question_uid"], "stem": c["stem"], "chapter_id": c["chapter_id"],
              "chapter_title": c["chapter_title"], "set_id": c["set_id"], "set_title": c["set_title"],
@@ -783,6 +1207,7 @@ async def grade_and_settle(
             cur, user_id=user_id, question_uid=question_uid, chapter_id=locked["chapter_id"],
             set_id=locked["set_id"], state=state.model_dump(),
         )
+    await invalidate_set_list(user_id)
     return {
         "question_uid": question_uid, "settled": True, "rating": rating, "status": state.status,
         "interval_days": state.interval_days, "next_review_at": state.next_review_at,
@@ -839,3 +1264,9 @@ async def send_due_reminders(now: Optional[datetime] = None) -> int:
             sent += 1
     logger.info("study_review_reminders_done", sent=sent)
     return sent
+
+
+# ------------------------------------------------------------------ V4.1 任务处理器注册（API 与 worker 进程 import 本模块即注册）
+
+job_queue.register(job_queue.OP_EXTRACT, _job_extract, _job_extract_give_up, _job_retry_notice)
+job_queue.register(job_queue.OP_GRADE, _job_grade, _job_grade_give_up, _job_retry_notice)

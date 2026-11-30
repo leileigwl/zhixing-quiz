@@ -112,7 +112,8 @@ class Settings(BaseSettings):
     job_backoff_base_seconds: float = 2.0
     job_backoff_max_seconds: float = 120.0
     bulk_per_user_concurrency: int = 2
-    job_stale_seconds: int = 420  # running 超过该时长视为 worker 崩溃，交给巡检回收
+    job_stale_seconds: int = 1000  # running 超过该时长（> bulk job_timeout 900s）视为 worker 崩溃，交给巡检回收
+    job_lost_grace_seconds: int = 600  # 已投递但这么久仍未被消费，视为消息丢失，巡检重新投递
     # V4.1 整书切分：每块 token 上限与块间重叠（按整句）
     study_chunk_max_tokens: int = 6000
     study_chunk_overlap_tokens: int = 200
