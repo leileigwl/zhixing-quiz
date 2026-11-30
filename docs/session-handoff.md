@@ -1,6 +1,21 @@
 # Session handoff：交接清单
 
-> 最后更新：2026-11-30 12:30 CST（**V4.0 Slice 1–4 完成**：分支 `feat/v40-workbench-backend`，仅本地提交，未 push / 未上线）
+> 最后更新：2026-11-30 13:05 CST（**V4.0 Slice 1–4 + 1 分制 + MOVEPOP + Agent 层**：分支 `feat/v40-workbench-backend`，仅本地提交，未 push / 未上线）
+
+## 本轮（2026-11-30 12:42 之后，用户指令）
+- [x] **采分点统一 1 分**：总分 = 采分点个数。`RubricItem.score` 校验器强制 1；文档里的「（2分）」只去掉不采用；模型输出分值忽略；读库时存量旧分值也归一；前端预览去掉分值输入，显示「N 道题、M 个采分点，满分 M 分」。（历史已批改轮次的 answer_records 分数保留原值，不回算。）
+- [x] **UI 回归 V2「MOVEPOP 暖石膏 × 奶油黄 × 雾天蓝 × 黑曜石」**（`docs/02-design/v2-ui-design-system.md`）：token 映射回 V2 值；焦点卡奶油黄、导入卡雾天蓝、主按钮 / Dock 黑曜石、Dock 当前项白色圆底。
+- [x] **NutUI**：`@nutui/nutui-react-taro@3`，Switch（复习提醒）、Progress（学习集 / Anki 进度）、Tag（学习集类型）；`config/index.ts` designWidth 对 @nutui 文件按 375。
+- [x] **Agent 层**（参考 heaven999b/hello-agent-system agentkit，`backend/app/agent/`）：LangChain LCEL 回归为 LLM 实现（`LangChainStudyLLM`，max_retries=0）；`ResilientStudyLLM` 全抖动重试 → **Redis 共享三态熔断** → 备用模型降级 + 舱壁；`<untrusted_data>` 隔离 + 作答注入防护（命中注入时模型判的 full 作废）；**Redis 批改缓存**（7 天）与**每用户每日 AI 预算**（`LLM_DAILY_CALL_LIMIT_PER_USER`，超额走启发式兜底 / 拆题提示）。
+- 闸门：后端 ruff ✓、pytest 212 passed（含 MySQL 契约）、真实 GLM 评估 批改 15/15 + 锚点 10/10；前端 lint/typecheck ✓、vitest 176 ✓、build:h5 ✓、e2e 36 ✓；真实后端截图 12 张（`v40-screens/`）。
+
+## 下次继续（建议顺序）
+1. 用户确认后 `git push origin feat/v40-workbench-backend` 开 PR。
+2. 更多 NutUI 替换（Dialog 替 showModal、Toast、Collapse 折叠标准答案、Uploader）；Anki 页进度条在 Taro 下的触屏验证。
+3. agentkit 剩余可借鉴：调用 Tracer（每次拆题 / 批改记 token、耗时、模型）+ 审计；离线 eval 进 CI（用录制响应）。
+4. 上线前：线上 `.env` 补 LLM_* 与 LLM_EXTRA_BODY、备份、安全审计；V2 旧表删除由用户决定。
+
+---
 
 ## 当前进度（V4.0 Slice 2–4 · 2026-11-30）
 
