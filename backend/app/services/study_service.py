@@ -10,6 +10,8 @@ from typing import Any, Optional
 
 import structlog
 
+from app.agent import budget as llm_budget
+from app.agent import llm_cache
 from app.core.config import get_settings
 from app.core.exceptions import (
     InvalidUploadError,
@@ -17,7 +19,13 @@ from app.core.exceptions import (
     ResourceNotFoundError,
     ServiceUnavailableError,
 )
-from app.core.redis_client import cache_delete, cache_get_json, cache_set_json, get_arq_pool
+from app.core.redis_client import (
+    cache_delete,
+    cache_get_json,
+    cache_set_json,
+    get_arq_pool,
+    get_redis,
+)
 from app.llm import study_llm
 from app.models.study import (
     ExtractedQuestion,
@@ -305,6 +313,8 @@ async def run_extract_job(
                 raise ServiceUnavailableError(
                     "未配置 AI 模型：纯文章拆题需要先配置 LLM_API_KEY；也可以上传带「问/答/采分点」的配套答案文档"
                 )
+            if not await _consume_budget(user_id):
+                raise ServiceUnavailableError("今天的 AI 调用次数已用完，明天再来，或上传带「问/答」的配套答案文档（不消耗 AI 额度）")
             track = "extract" if (chapter.get("answer_text") or mode == "extract") else "generate"
             result = await study_llm.run_extraction(
                 llm, track, chapter["handout_markdown"], chapter.get("answer_text"), granularity,
@@ -562,19 +572,43 @@ async def submit_round(user_id: int, round_id: str, answers: Optional[dict[str, 
     return {"round_id": round_id, "task_id": task_id, "status": "grading"}
 
 
-async def _grade_one(question: dict, user_answer: str) -> tuple[RubricGradeResult, str]:
+def _today() -> str:
+    from zoneinfo import ZoneInfo
+
+    return datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d")
+
+
+async def _consume_budget(user_id: int) -> bool:
+    limit = int(getattr(get_settings(), "llm_daily_call_limit_per_user", 0) or 0)
+    return await llm_budget.consume(get_redis(), user_id=user_id, limit=limit, day=_today())
+
+
+async def _grade_one(question: dict, user_answer: str, user_id: int = 0) -> tuple[RubricGradeResult, str]:
+    """单题批改：空答直接 0 分 → Redis 缓存命中复用 → 预算内调用模型（重试/熔断/降级）→ 兜底启发式。"""
     rubrics = [RubricItem(**r) for r in question["rubrics"]]
     if not user_answer.strip():
         return grading_service.grade_empty_answer(rubrics), "empty"
     llm = study_llm.get_study_llm()
     if llm is not None:
-        try:
-            result = await study_llm.run_grading(
-                llm, question["stem"], question["standard_answer"], rubrics, user_answer
-            )
-            return result, "llm"
-        except Exception as exc:
-            logger.warning("study_llm_grade_failed_fallback", error=str(exc))
+        redis = get_redis()
+        key = llm_cache.grade_cache_key(
+            question["stem"], question["standard_answer"], question["rubrics"], user_answer
+        )
+        cached = await llm_cache.get_cached(redis, key)
+        if cached and isinstance(cached.get("checks"), list):
+            checks = grading_service.parse_rubric_checks(cached)
+            return grading_service.score_checks(rubrics, checks), "llm"
+        if not await _consume_budget(user_id):
+            logger.warning("study_llm_budget_exceeded", user_id=user_id)
+        else:
+            try:
+                result = await study_llm.run_grading(
+                    llm, question["stem"], question["standard_answer"], rubrics, user_answer
+                )
+                await llm_cache.set_cached(redis, key, {"checks": [c.model_dump() for c in result.checks]})
+                return result, "llm"
+            except Exception as exc:
+                logger.warning("study_llm_grade_failed_fallback", error=str(exc))
     checks = anchor_service.heuristic_checks(rubrics, user_answer)
     return grading_service.score_checks(rubrics, checks), "heuristic"
 
@@ -617,7 +651,7 @@ async def run_grade_job(task_id: str, user_id: int, round_id: str) -> None:
             await repo.update_task(task_id, done=idx - 1, total=total,
                                    message=f"AI 正在批改第 {idx}/{total} 题")
             answer = str(draft.get(question["question_uid"], ""))
-            result, grader = await _grade_one(question, answer)
+            result, grader = await _grade_one(question, answer, user_id)
             await repo.save_answer_record(
                 round_id=round_id, question_uid=question["question_uid"], user_id=user_id,
                 user_answer=answer, checks=[c.model_dump() for c in result.checks],
@@ -722,7 +756,7 @@ async def grade_and_settle(
     question = questions[0]
 
     if rating is None:
-        result, grader = await _grade_one(question, user_answer)
+        result, grader = await _grade_one(question, user_answer, user_id)
         rubric_by_id = {r["id"]: r for r in question["rubrics"]}
         return {
             "question_uid": question_uid,

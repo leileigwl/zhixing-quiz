@@ -1,6 +1,6 @@
 # ARCHITECTURE.md：技术与安全约束（V4.0 纯学习工作台版）
 
-> 状态：**V4.0 架构与工程规范已定稿（2026-11-29）；Slice 1–4 已实现（2026-11-30）**：V4 接口统一在 `/api/v1/study/*`，表名带 `study_` 前缀；V2 路由 / 服务 / langchain / chromadb 已移除，V2 旧表仅可经 `deploy/sql/v4-drop-v2-tables.sql` 手动删除。  
+> 状态：**V4.0 架构与工程规范已定稿（2026-11-29）；Slice 1–4 已实现（2026-11-30）**：V4 接口统一在 `/api/v1/study/*`，表名带 `study_` 前缀；V2 路由 / 服务 / chromadb 已移除（LangChain 保留为 LLM 层），V2 旧表仅可经 `deploy/sql/v4-drop-v2-tables.sql` 手动删除。  
 > 从 V1–V3「RAG 随机出客观题」重构为「**结构化文档切分 + 双轨 AI 抽取/原文锚定拆解 + 纯采分点打勾批改 + 分轮重错 + 全局 Anki 单题队列**」。详情见 [`docs/02-design/system-architecture.md`](02-design/system-architecture.md)。
 
 ## 整体部署与开发形态
@@ -33,6 +33,8 @@ flowchart LR
   - **本地秒级章节目录切分器**：基于 PDF 书签、Markdown 标题、Word 样式或章节正则切分目录骨架，大文档按需选章/队列逐章 AI 拆解，避免整书超时与浪费 Token。
   - **讲义与标准答案缓存**：正文 Markdown 与标准答案写入 Redis 并生成版本 `ETag`，接口支持 `If-None-Match` 返回 `304`。
   - **草稿与批改极简上下文**：盲答前端防抖存 `localStorage` + 节流同步服务端 `draft_json`；ARQ 批量批改单题仅传「题干 + 标准答案 + 采分点清单 + 用户作答」。
+- **Agent 支撑层（`app/agent/`，设计参考 heaven999b/hello-agent-system 的 agentkit）**：全抖动指数退避重试 → 三态熔断（**Redis 共享**，api 与多个 ARQ worker 看到同一模型健康状态）→ 降级备用模型 + 舱壁并发上限；不可信数据隔离（学习者作答 / 上传资料用 `<untrusted_data>` 包裹，作答含注入指令时模型判的「命中」一律作废）；**Redis 批改结果缓存**（同题同答案 7 天复用）与**每用户每日 AI 调用预算**。
+- **LLM 实现**：LangChain LCEL（`ChatPromptTemplate | ChatOpenAI | StrOutputParser`，`max_retries=0` 把重试交给 Agent 层）。
 - **Provider 无关 AI 契约层**（`app/llm/study_llm.py`，任何 OpenAI 兼容接口；`LLM_EXTRA_BODY` 透传如 `{"thinking":{"type":"disabled"}}`；无 key 时批改降级为采分点关键词覆盖启发式）：抽取/拆解（`ExtractionResult`）与纯采分点打勾批改（`RubricGradeResult`）通过统一 Pydantic Schema + JSON 容错提取器隔离模型差异，方便后续替换模型或对外暴露 AI 配置接口。
 - **可插拔向量接口（`VectorIndexAdapter`）**：主流程不依赖向量数据库；后台保留可选异步索引适配器接口（配好 Embedding Key 且显式启用时才异步写入，失败降级记日志）。
 - **SDD + 双层 TDD + 四角色多 Agent 协作**：

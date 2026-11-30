@@ -65,6 +65,13 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 4096
     # 透传给 OpenAI 兼容接口的额外请求体（JSON），如推理模型关闭思考：{"thinking": {"type": "disabled"}}
     llm_extra_body: str = ""
+    # V4 Agent 层：备用模型（主模型熔断 / 持续 5xx 时降级）、舱壁并发、每用户每日 AI 调用上限（0=不限）
+    llm_fallback_api_key: str = ""
+    llm_fallback_base_url: str = ""
+    llm_fallback_model: str = ""
+    llm_max_concurrency: int = 8
+    llm_timeout_seconds: float = 120.0
+    llm_daily_call_limit_per_user: int = 300
     deepseek_api_key: str = ""
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-chat"

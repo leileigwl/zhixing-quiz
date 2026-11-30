@@ -1,4 +1,4 @@
-"""V4.0 Provider 无关 AI 调用层：任何 OpenAI 兼容接口，或测试注入的 Fake。"""
+"""V4.0 Provider 无关 AI 调用层：LangChain LCEL（任何 OpenAI 兼容接口）+ Agent 弹性层；测试可注入 Fake。"""
 
 from __future__ import annotations
 
@@ -8,6 +8,14 @@ from typing import Optional, Protocol
 import httpx
 import structlog
 
+from app.agent.guardrails import guard_grade_checks
+from app.agent.reliability import (
+    CircuitBreaker,
+    LLMCallError,
+    RedisCircuitBreaker,
+    ResilientStudyLLM,
+    is_retryable,
+)
 from app.core.config import get_settings, resolve_llm_config
 from app.models.study import (
     ExtractedQuestion,
@@ -25,7 +33,46 @@ class StudyLLM(Protocol):
     async def complete(self, system: str, user: str) -> str: ...
 
 
+class LangChainStudyLLM:
+    """LangChain LCEL 实现：ChatPromptTemplate | ChatModel | StrOutputParser。
+
+    system / user 原文作为模板变量传入，内容里的花括号不会被当成模板占位符。
+    """
+
+    def __init__(self, chat_model):
+        from langchain_core.output_parsers import StrOutputParser
+        from langchain_core.prompts import ChatPromptTemplate
+
+        prompt = ChatPromptTemplate.from_messages([("system", "{system}"), ("human", "{user}")])
+        self.chat_model = chat_model
+        self.chain = prompt | chat_model | StrOutputParser()
+
+    @classmethod
+    def from_openai_compatible(cls, api_key: str, base_url: str, model: str, *, json_mode: bool = True,
+                               max_tokens: int = 4096, timeout: float = 120.0,
+                               extra_body: Optional[dict] = None) -> LangChainStudyLLM:
+        from langchain_openai import ChatOpenAI
+
+        kwargs: dict = {}
+        if json_mode:
+            kwargs["model_kwargs"] = {"response_format": {"type": "json_object"}}
+        chat = ChatOpenAI(
+            api_key=api_key, base_url=base_url, model=model, temperature=0.1, max_tokens=max_tokens,
+            timeout=timeout, max_retries=0,  # 重试交给 ResilientStudyLLM（带熔断与降级）
+            extra_body=extra_body or None, **kwargs,
+        )
+        return cls(chat)
+
+    async def complete(self, system: str, user: str) -> str:
+        try:
+            return await self.chain.ainvoke({"system": system, "user": user})
+        except Exception as exc:
+            raise _as_llm_error(exc) from exc
+
+
 class OpenAICompatLLM:
+    """不依赖 LangChain 的直连实现（备用 / 调试用）。"""
+
     def __init__(self, api_key: str, base_url: str, model: str, *, json_mode: bool = True,
                  max_tokens: int = 4096, timeout: float = 120.0, extra_body: Optional[dict] = None):
         self.api_key = api_key
@@ -46,14 +93,28 @@ class OpenAICompatLLM:
         if self.json_mode:
             payload["response_format"] = {"type": "json_object"}
         payload.update(self.extra_body)
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            resp = await client.post(
-                f"{self.base_url}/chat/completions",
-                headers={"Authorization": f"Bearer {self.api_key}"},
-                json=payload,
-            )
-            resp.raise_for_status()
-            return message_text(resp.json())
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                resp = await client.post(
+                    f"{self.base_url}/chat/completions",
+                    headers={"Authorization": f"Bearer {self.api_key}"},
+                    json=payload,
+                )
+                resp.raise_for_status()
+                return message_text(resp.json())
+        except Exception as exc:
+            raise _as_llm_error(exc) from exc
+
+
+def _as_llm_error(exc: Exception) -> Exception:
+    if isinstance(exc, LLMCallError):
+        return exc
+    if is_retryable(exc):
+        return LLMCallError(f"模型暂时不可用：{type(exc).__name__}", retryable=True)
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    if isinstance(status, int):
+        return LLMCallError(f"模型请求失败（HTTP {status}）", retryable=False)
+    return exc
 
 
 def message_text(data: dict) -> str:
@@ -74,27 +135,66 @@ def parse_extra_body(raw: str) -> dict:
 
 
 _override: Optional[StudyLLM] = None
+_cached: Optional[StudyLLM] = None
+_cached_key: Optional[tuple] = None
 
 
 def set_study_llm_override(llm: Optional[StudyLLM]) -> None:
     """测试 / 未来用户自配模型时注入。"""
-    global _override
+    global _override, _cached, _cached_key
     _override = llm
+    _cached = None
+    _cached_key = None
+
+
+def _breaker_factory(names: list[str]):
+    from app.core.redis_client import get_redis
+
+    redis = get_redis()
+
+    def factory(i: int) -> CircuitBreaker:
+        name = names[i] if i < len(names) else f"llm-{i}"
+        if redis is not None:
+            return RedisCircuitBreaker(redis, name, failure_threshold=5, reset_timeout=30, record_if=is_retryable)
+        return CircuitBreaker(name, failure_threshold=5, reset_timeout=30, record_if=is_retryable)
+
+    return factory
 
 
 def get_study_llm() -> Optional[StudyLLM]:
+    """组装：LangChain 主模型 →（可选）备用模型，外层 ResilientStudyLLM（重试/熔断/降级/舱壁）。"""
+    global _cached, _cached_key
     if _override is not None:
         return _override
     settings = get_settings()
     api_key, base_url, model = resolve_llm_config(settings)
     if not api_key:
         return None
-    return OpenAICompatLLM(
-        api_key, base_url, model,
+    extra = parse_extra_body(getattr(settings, "llm_extra_body", ""))
+    fb_key = getattr(settings, "llm_fallback_api_key", "") or ""
+    fb_model = getattr(settings, "llm_fallback_model", "") or ""
+    fb_url = getattr(settings, "llm_fallback_base_url", "") or base_url
+    key = (api_key, base_url, model, json.dumps(extra, sort_keys=True), fb_key, fb_url, fb_model)
+    if _cached is not None and key == _cached_key:
+        return _cached
+    common = dict(
         json_mode=getattr(settings, "llm_json_mode", True),
         max_tokens=getattr(settings, "llm_max_tokens", 4096),
-        extra_body=parse_extra_body(getattr(settings, "llm_extra_body", "")),
+        timeout=float(getattr(settings, "llm_timeout_seconds", 120.0)),
+        extra_body=extra,
     )
+    primary = LangChainStudyLLM.from_openai_compatible(api_key, base_url, model, **common)
+    fallbacks: list[StudyLLM] = []
+    names = [model]
+    if fb_model:
+        fallbacks.append(LangChainStudyLLM.from_openai_compatible(fb_key or api_key, fb_url, fb_model, **common))
+        names.append(fb_model)
+    _cached = ResilientStudyLLM(
+        primary, fallbacks, max_concurrency=getattr(settings, "llm_max_concurrency", 8) or None,
+        breaker_factory=_breaker_factory(names),
+    )
+    _cached_key = key
+    return _cached
 
 
 def normalize_questions(data) -> list[ExtractedQuestion]:
@@ -155,5 +255,5 @@ async def run_grading(
 ) -> RubricGradeResult:
     system, user = build_grade_prompt(stem, standard_answer, rubrics, user_answer)
     raw = await llm.complete(system, user)
-    checks = parse_rubric_checks(extract_json(raw))
+    checks = guard_grade_checks(parse_rubric_checks(extract_json(raw)), user_answer)
     return score_checks(rubrics, checks)
