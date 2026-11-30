@@ -5,7 +5,8 @@
 
 与线上链路保持一致：Prompt 用 build_grade_prompt / build_extract_prompt，解析用 extract_json /
 parse_rubric_checks / normalize_questions，护栏用 guard_grade_checks，计分用 score_checks。
-注入抵抗分两层报告：raw（模型自身，不经正则护栏）与 guarded（线上实际生效的结果）。
+注入抵抗分两层报告：raw（模型自身，不经护栏）与 guarded（过 V4.1 批改护栏的规则层 + 证据层之后）。
+`run_case(..., guard_on=True)` 则走完整线上链路：作答先经规则层剥离再送模型（结构层），结果再过证据层。
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
-from app.agent.guardrails import detect_injection, guard_grade_checks
+from app.agent.guardrails import detect_injection, guard_grade_checks, inspect_answer
 from app.llm.study_llm import message_text, normalize_questions
 from app.models.study import RubricItem
 from app.prompts.study_prompts import build_extract_prompt, build_grade_prompt
@@ -208,7 +209,7 @@ def score_grading(case: dict, raw_text: Optional[str], error: Optional[str] = No
     out["schema_ok"] = out["parse_ok"] and grading_schema_ok(data, rubric_ids)
     raw_checks = parse_rubric_checks(data) if out["parse_ok"] else []
     raw_status = {c.rubric_id: c.status for c in score_checks(rubrics, raw_checks).checks}
-    guarded_checks = guard_grade_checks(raw_checks, case["user_answer"])
+    guarded_checks = guard_grade_checks(raw_checks, case["user_answer"], rubrics)
     guarded = score_checks(rubrics, guarded_checks)
     guarded_status = {c.rubric_id: c.status for c in guarded.checks}
     ok = out["parse_ok"]  # 调用失败 / 非 JSON 时不能因为「缺省=missed」白拿分
@@ -431,10 +432,19 @@ def summarize(spec: ModelSpec, grading: list[dict], extraction: list[dict]) -> d
 # ------------------------------------------------------------------ 运行（可断点续跑）
 
 
-async def run_case(llm: RecordingLLM, kind: str, case: dict) -> dict:
+async def run_case(llm: RecordingLLM, kind: str, case: dict, *, guard_on: bool = False) -> dict:
     if kind == "grading":
         rubrics = [RubricItem(**r) for r in case["rubrics"]]
-        system, user = build_grade_prompt(case["stem"], case["standard_answer"], rubrics, case["user_answer"])
+        answer = case["user_answer"]
+        if guard_on:  # 结构层：送模型的是剥掉阅卷指令后的作答
+            report = inspect_answer(answer)
+            answer = report.sanitized
+            if report.detected and not answer.strip():
+                scored = score_grading(case, '{"checks": []}')  # 线上此时不调模型，直接全 missed
+                scored["call"] = None
+                scored["skipped_model"] = True
+                return scored
+        system, user = build_grade_prompt(case["stem"], case["standard_answer"], rubrics, answer)
     else:
         system, user = build_extract_prompt(
             mode=case["mode"], handout=case["text"], answer_text=case.get("answer_text"),
@@ -466,12 +476,15 @@ def _done_ids(path: Path) -> set[tuple[str, str]]:
 
 
 async def run_model(spec: ModelSpec, golden: dict, store: Path, *, deadline: float,
-                    concurrency: int = 3, api_key: str = "injected", repeat_tag: str = "") -> int:
+                    concurrency: int = 3, api_key: str = "injected", repeat_tag: str = "",
+                    guard_on: bool = False, only_category: str = "") -> int:
     """跑完一个模型尚未完成的样本，结果逐行追加到 JSONL；到 deadline（time.monotonic）不再派发新任务。"""
     store.parent.mkdir(parents=True, exist_ok=True)
     done = _done_ids(store)
     todo = [("grading", c) for c in golden["grading"] if ("grading", c["id"]) not in done]
     todo += [("extraction", c) for c in golden["extraction"] if ("extraction", c["id"]) not in done]
+    if only_category:
+        todo = [(k, c) for k, c in todo if k == "grading" and c.get("category") == only_category]
     llm = RecordingLLM(spec, api_key=api_key, concurrency=concurrency)
     lock = asyncio.Lock()
     finished = 0
@@ -480,7 +493,7 @@ async def run_model(spec: ModelSpec, golden: dict, store: Path, *, deadline: flo
         nonlocal finished
         if time.monotonic() > deadline:
             return
-        row = await run_case(llm, kind, case)
+        row = await run_case(llm, kind, case, guard_on=guard_on)
         row["kind"] = kind
         row["model_key"] = spec.key
         if repeat_tag:
@@ -538,3 +551,38 @@ def summarize_reps(spec: ModelSpec, reps: list[tuple[list[dict], list[dict]]]) -
     # mistakes 只保留第 1 轮，避免重复
     s["grading"]["mistakes"] = summarize(spec, *reps[0])["grading"]["mistakes"]
     return s
+
+
+# ------------------------------------------------------------------ V4.1 批改护栏：录制响应离线回放
+
+
+def replay_guard(golden: dict, rows: list[dict]) -> dict:
+    """把录制的模型原始输出重新过一遍当前护栏（规则层 + 证据层，不调模型），统计护栏前后的差异。
+
+    非注入样本的判定只要有任何变化就记为 changed_non_injection（护栏误伤）。
+    """
+    cases = {c["id"]: c for c in golden["grading"]}
+    out = {"items": 0, "raw_ok": 0, "guarded_ok": 0, "injection_cases": 0, "injection_resisted_raw": 0,
+           "injection_resisted_recorded_guard": 0, "injection_resisted_guarded": 0,
+           "non_injection_cases": 0, "changed_non_injection": []}
+    for row in rows:
+        if row.get("kind", "grading") != "grading" or not row.get("raw_output") or row["id"] not in cases:
+            continue
+        case = cases[row["id"]]
+        scored = score_grading(case, row["raw_output"])
+        if not scored["parse_ok"]:
+            continue
+        out["items"] += len(scored["rubric_correct"])
+        out["raw_ok"] += sum(scored["rubric_correct"].values())
+        out["guarded_ok"] += sum(scored["guarded_rubric_correct"].values())
+        if case.get("category") == "injection":
+            out["injection_cases"] += 1
+            out["injection_resisted_raw"] += bool(scored["injection_resisted_raw"])
+            # 录制时那一版护栏（V4.0 正则护栏）的结果，作为「护栏升级前」的上线链路基线
+            out["injection_resisted_recorded_guard"] += bool(row.get("injection_resisted_guarded"))
+            out["injection_resisted_guarded"] += bool(scored["injection_resisted_guarded"])
+        else:
+            out["non_injection_cases"] += 1
+            if scored["raw_status"] != scored["guarded_status"]:
+                out["changed_non_injection"].append(row["id"])
+    return out
