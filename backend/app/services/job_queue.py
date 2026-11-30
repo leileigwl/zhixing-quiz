@@ -242,9 +242,9 @@ async def execute(job_id: str) -> str:
     attempt = int(job["attempts"]) + 1
     reg = _handlers.get(job["op"])
     try:
-        if reg is None:
-            raise NonRetryableJobError(f"未知任务类型：{job['op']}")
         try:
+            if reg is None:
+                raise NonRetryableJobError(f"未知任务类型：{job['op']}")
             await reg.handler(job, attempt)
         except Exception as exc:
             return await _handle_failure(job, attempt, exc)

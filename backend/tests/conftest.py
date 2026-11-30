@@ -4,6 +4,9 @@ import pytest
 
 from app.core.rate_limit import reset_rate_limiter
 
+# V4.1：真实 MySQL 契约测试共用的 mysql_pool fixture（定义在 V4.0 的契约测试里，这里共享给新测试文件）
+from tests.test_v4_study_flow_mysql import mysql_pool  # noqa: F401,E402
+
 
 @pytest.fixture(autouse=True)
 def _reset_limiter_between_tests():

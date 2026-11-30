@@ -855,7 +855,7 @@ async def get_chapter_for_study(user_id: int, chapter_id: str) -> tuple[dict, st
     etag = chapter_etag(chapter)
     await cache_set_json(
         chapter_cache_key(chapter_id), {"user_id": user_id, "etag": etag, "body": body},
-        ttl_seconds=CHAPTER_CACHE_TTL,
+        ttl_seconds=cache.jittered_ttl(CHAPTER_CACHE_TTL, 0.15),  # V4.1 TTL 抖动防雪崩
     )
     return body, etag
 

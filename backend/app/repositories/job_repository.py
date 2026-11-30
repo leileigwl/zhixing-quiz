@@ -13,9 +13,12 @@ from __future__ import annotations
 import json
 from typing import Any, Optional
 
+import aiomysql
+
 from app.repositories.study_repository import _cursor, _loads, transaction
 
 TERMINAL = ("succeeded", "failed", "dead")
+DUPLICATE_KEY = 1062
 _COLS = (
     "job_id, idem_key, user_id, op, queue, set_id, target_id, task_id, payload_json, status, attempts, "
     "max_attempts, last_error, next_run_at, started_at, finished_at, created_at, updated_at, id"
@@ -35,15 +38,20 @@ async def insert_if_absent(
     target_id: str, task_id: Optional[str], payload: dict[str, Any], max_attempts: int,
     dispatched: bool,
 ) -> bool:
-    """幂等插入：idem_key 唯一索引兜底，已存在返回 False（INSERT IGNORE 不会覆盖旧行）。"""
+    """幂等插入：idem_key 唯一索引兜底，撞键（1062）返回 False，旧行原样保留。"""
     async with _cursor() as cur:
-        await cur.execute(
-            "INSERT IGNORE INTO study_jobs (job_id, idem_key, user_id, op, queue, set_id, target_id, task_id, "
+        try:
+            await cur.execute(
+                "INSERT INTO study_jobs (job_id, idem_key, user_id, op, queue, set_id, target_id, task_id, "
             "payload_json, status, max_attempts, next_run_at) "
-            f"VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'queued', %s, {'NOW()' if dispatched else 'NULL'})",
-            (job_id, idem_key, user_id, op, queue, set_id, target_id, task_id,
-             json.dumps(payload, ensure_ascii=False), max_attempts),
-        )
+                f"VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'queued', %s, {'NOW()' if dispatched else 'NULL'})",
+                (job_id, idem_key, user_id, op, queue, set_id, target_id, task_id,
+                 json.dumps(payload, ensure_ascii=False), max_attempts),
+            )
+        except aiomysql.IntegrityError as exc:
+            if exc.args and exc.args[0] == DUPLICATE_KEY:
+                return False
+            raise
         return cur.rowcount == 1
 
 
