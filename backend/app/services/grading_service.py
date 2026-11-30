@@ -61,7 +61,7 @@ def parse_rubric_checks(data: Any) -> list[RubricCheck]:
 
 
 def score_checks(rubrics: list[RubricItem], checks: list[RubricCheck]) -> RubricGradeResult:
-    """按采分点顺序对齐打勾结果：缺失视为 missed，多余忽略，总分服务端计算。"""
+    """按采分点顺序对齐打勾结果：缺失视为 missed，多余忽略；每个采分点 1 分，总分服务端计算。"""
     by_id = {c.rubric_id: c for c in checks}
     aligned: list[RubricCheck] = []
     score = 0.0
@@ -69,8 +69,8 @@ def score_checks(rubrics: list[RubricItem], checks: list[RubricCheck]) -> Rubric
     for rubric in rubrics:
         check = by_id.get(rubric.id) or RubricCheck(rubric_id=rubric.id, status="missed")
         aligned.append(check)
-        max_score += rubric.score
-        score += rubric.score * STATUS_WEIGHT[check.status]
+        max_score += 1.0
+        score += STATUS_WEIGHT[check.status]
     ratio = round(score / max_score, 4) if max_score else 0.0
     return RubricGradeResult(
         checks=aligned,

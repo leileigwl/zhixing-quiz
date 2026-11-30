@@ -97,14 +97,6 @@ def get_study_llm() -> Optional[StudyLLM]:
     )
 
 
-def _to_float(value, default: float = 1.0) -> float:
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return default
-    return number if number > 0 else default
-
-
 def normalize_questions(data) -> list[ExtractedQuestion]:
     items = data.get("questions", []) if isinstance(data, dict) else data
     questions: list[ExtractedQuestion] = []
@@ -126,7 +118,6 @@ def normalize_questions(data) -> list[ExtractedQuestion]:
                 RubricItem(
                     id=f"r{len(rubrics) + 1}",
                     text=text[:300],
-                    score=_to_float(raw.get("score")),
                     source_quote=str(raw.get("source_quote") or "")[:500],
                 )
             )

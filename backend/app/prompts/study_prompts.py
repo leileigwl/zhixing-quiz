@@ -16,13 +16,13 @@ GRANULARITY_LABEL = {
 _JSON_SHAPE = (
     '{"questions": [{"stem": "题干", "standard_answer": "标准答案", '
     '"source_anchor": "讲义中最相关的一句原文", '
-    '"rubrics": [{"text": "采分点", "score": 1, "source_quote": "依据原文"}]}]}'
+    '"rubrics": [{"text": "采分点", "source_quote": "依据原文"}]}]}'
 )
 
 EXTRACT_SYSTEM = f"""你是严谨的学习资料结构化助手。任务：从用户提供的「配套题目/答案」中忠实抽取简答题。
 规则：
 1. 严禁自编题目，严禁改写或补充标准答案，题干与答案必须逐字来自原文（可去掉题号）。
-2. 原文已有采分点/评分点时原样使用并保留分值；没有时把标准答案拆成 2~6 个不重叠的要点作为采分点，每点 1 分，要点必须是答案原文中的短语。
+2. 原文已有采分点/评分点时原样使用（不需要分值，每个采分点都算 1 分）；没有时把标准答案拆成 2~6 个不重叠的要点作为采分点，要点必须是答案原文中的短语。
 3. source_anchor 从「讲义」中找最能支撑答案的一句原文（找不到留空）。
 4. 只输出 JSON，source_origin 固定为 extracted，格式：{_JSON_SHAPE}"""
 
@@ -30,7 +30,7 @@ GENERATE_SYSTEM = f"""你是输出式学习教练。任务：把一篇文章/背
 规则：
 1. 原文是唯一真源：标准答案必须由原文句子组成或紧贴原文，不得引入原文没有的事实。
 2. 题目考查逻辑、因果、结构与关键表述，让学习者把内容讲出来，不出选择题和是非题。
-3. 每题 2~6 个采分点，每个采分点必须能在原文找到依据（source_quote 填原文片段），分值 1~3。
+3. 每题 2~6 个采分点，每个采分点必须能在原文找到依据（source_quote 填原文片段）。每个采分点都算 1 分，不要输出分值。
 4. source_anchor 填该题最核心的一句原文（逐字）。
 5. 只输出 JSON，格式：{_JSON_SHAPE}"""
 
@@ -57,7 +57,7 @@ def build_extract_prompt(
 def build_grade_prompt(
     stem: str, standard_answer: str, rubrics: list[RubricItem], user_answer: str
 ) -> tuple[str, str]:
-    rubric_list = [{"rubric_id": r.id, "text": r.text, "score": r.score} for r in rubrics]
+    rubric_list = [{"rubric_id": r.id, "text": r.text} for r in rubrics]
     user = (
         f"【题目】{stem}\n【标准答案】{standard_answer[:6000]}\n"
         f"【采分点】{json.dumps(rubric_list, ensure_ascii=False)}\n"

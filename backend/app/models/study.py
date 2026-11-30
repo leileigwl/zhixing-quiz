@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 Granularity = Literal["coarse", "medium", "fine"]
 ExtractMode = Literal["auto", "extract", "generate"]
@@ -18,11 +18,19 @@ SourceMode = Literal["single_article", "book_mixed", "paired", "starter_guide"]
 # ------------------------------------------------------------------ AI 契约
 
 
+RUBRIC_POINT = 1.0  # 产品规则（2026-11-30）：每个采分点固定 1 分，总分 = 采分点个数
+
+
 class RubricItem(BaseModel):
     id: str = ""
     text: str
-    score: float = 1.0
+    score: float = RUBRIC_POINT
     source_quote: str = ""
+
+    @field_validator("score", mode="before")
+    @classmethod
+    def _fixed_point(cls, _value):
+        return RUBRIC_POINT
 
 
 class ExtractedQuestion(BaseModel):

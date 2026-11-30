@@ -239,7 +239,8 @@ async def claim_chapter_for_extract(chapter_id: str, user_id: int) -> bool:
 
 def _question_row(row: dict) -> dict:
     row = dict(row)
-    row["rubrics"] = _loads(row.pop("rubrics_json", None), [])
+    # 存量数据里可能有旧分值：统一按每个采分点 1 分返回
+    row["rubrics"] = [{**r, "score": 1.0} for r in _loads(row.pop("rubrics_json", None), []) if isinstance(r, dict)]
     return row
 
 

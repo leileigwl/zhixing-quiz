@@ -30,13 +30,11 @@ def _parse_rubric_line(text: str) -> RubricItem | None:
     text = text.strip()
     if not text:
         return None
-    score = 1.0
     m = _SCORE.search(text)
-    if m:
-        score = float(m.group(1))
+    if m:  # 原文写的分值只去掉，不采用：每个采分点固定 1 分
         text = text[: m.start()].strip()
     text = text.rstrip("；;。，,")
-    return RubricItem(text=text, score=score) if text else None
+    return RubricItem(text=text) if text else None
 
 
 def derive_rubrics(answer: str) -> list[RubricItem]:

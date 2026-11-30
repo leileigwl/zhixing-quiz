@@ -80,7 +80,7 @@ class TestStudyLLM:
         assert result.source_origin == "extracted"
         assert len(result.questions) == 1
         q = result.questions[0]
-        assert [(r.id, r.text, r.score) for r in q.rubrics] == [("r1", "点1", 2.0)]
+        assert [(r.id, r.text, r.score) for r in q.rubrics] == [("r1", "点1", 1.0)]  # 模型给的分值被忽略
 
     async def test_extraction_invalid_json_raises(self):
         with pytest.raises(ValueError):
@@ -90,7 +90,7 @@ class TestStudyLLM:
         fake = FakeLLM('{"checks": [{"rubric_id": "r1", "status": "partial", "missing_hint": "少了X"}]}')
         rubrics = [RubricItem(id="r1", text="X", score=2)]
         result = await study_llm.run_grading(fake, "s", "a", rubrics, "答")
-        assert result.score == 1.0 and result.checks[0].missing_hint == "少了X"
+        assert result.score == 0.5 and result.max_score == 1.0 and result.checks[0].missing_hint == "少了X"
 
     async def test_override_and_default_none(self, monkeypatch):
         study_llm.set_study_llm_override(None)

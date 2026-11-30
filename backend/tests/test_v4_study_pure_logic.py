@@ -128,7 +128,7 @@ class TestQaParser:
         assert q1.stem == "什么是进程？"
         assert q1.standard_answer.startswith("进程是资源分配的基本单位")
         assert [(r.text, r.score) for r in q1.rubrics] == [
-            ("资源分配的基本单位", 2.0),
+            ("资源分配的基本单位", 1.0),  # 原文「（2分）」只去掉，不采用
             ("独立的地址空间", 1.0),
         ]
 
@@ -175,6 +175,12 @@ class TestGrading:
         assert result.score == 1.5 and result.max_score == 2
         assert result.ratio == 0.75
         assert result.auto_wrong is False
+
+    def test_every_rubric_is_one_point_regardless_of_input(self):
+        rubrics = [RubricItem(id="r1", text="A", score=5), RubricItem(id="r2", text="B", score=0.5)]
+        assert [r.score for r in rubrics] == [1.0, 1.0]
+        result = grading_service.score_checks(rubrics, [RubricCheck(rubric_id="r1", status="full")])
+        assert result.score == 1.0 and result.max_score == 2.0
 
     def test_missing_checks_count_as_missed_and_extra_ignored(self):
         checks = [RubricCheck(rubric_id="r1", status="full"), RubricCheck(rubric_id="zz", status="full")]

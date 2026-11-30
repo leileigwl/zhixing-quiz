@@ -154,7 +154,7 @@ async def test_paired_import_full_loop(mysql_pool):
         assert preview["extract_status"] == "preview"
         assert [q["stem"] for q in preview["questions"]] == ["什么是进程？"]
         q1 = preview["questions"][0]
-        assert [r["score"] for r in q1["rubrics"]] == [2.0, 1.0]
+        assert [r["score"] for r in q1["rubrics"]] == [1.0, 1.0]
         assert q1["source_anchor"] and q1["source_anchor"] in PAIRED_MATERIAL
         preview2 = (await c.get(f"/api/v1/study/chapters/{ch2}/preview", headers=_headers())).json()["data"]
         assert [q["stem"] for q in preview2["questions"]] == ["线程和进程有什么区别？"]

@@ -130,7 +130,7 @@ async def _ingest_file(user_id: int, filename: str, content: bytes) -> tuple[str
 def _serialize_questions(questions: list[ExtractedQuestion]) -> str:
     blocks = []
     for q in questions:
-        rubric_lines = "\n".join(f"- {r.text}（{r.score:g}分）" for r in q.rubrics)
+        rubric_lines = "\n".join(f"- {r.text}" for r in q.rubrics)
         blocks.append(f"问：{q.stem}\n答：{q.standard_answer}\n采分点：\n{rubric_lines}")
     return "\n\n".join(blocks)
 
