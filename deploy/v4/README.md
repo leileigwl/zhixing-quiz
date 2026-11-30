@@ -69,10 +69,13 @@ rm -f /etc/nginx/sites-enabled/zhixing-v4.conf && nginx -t && systemctl reload n
 
 ## 备份
 
-`deploy/backup-mysql.sh` 只备份 V3 的 `zhixing_quiz`。V4 数据库可手工导出：
+`zhixing_v4` 库每天 03:45 自动备份（与 V3 的 03:30 错开；V3 的 `/etc/cron.d/zhixing-quiz-backup` 不变）：
 
 ```bash
-docker exec -e MYSQL_PWD="$(grep ^MYSQL_PASSWORD= /opt/zhixing-v4/backend.env | cut -d= -f2-)" \
-  zhixing-quiz-prod-mysql-1 mysqldump -uzhixing_v4 --single-transaction --no-tablespaces zhixing_v4 \
-  | gzip > /var/backups/zhixing-quiz/zhixing_v4-$(date +%Y%m%d-%H%M%S).sql.gz
+bash /opt/zhixing-v4/app/deploy/v4/deploy-v4.sh backup-cron   # 安装 /etc/cron.d/zhixing-v4-backup + logrotate
+bash /opt/zhixing-v4/app/deploy/v4/deploy-v4.sh backup        # 立即备份一次
 ```
+
+- 复用 `deploy/backup-mysql.sh`（`DUMP_USER=zhixing_v4`、`ENV_FILE=/opt/zhixing-v4/backend.env`、独立锁），专用账号自动加 `--no-tablespaces`；
+- 产物 `/var/backups/zhixing-v4/zhixing_v4-YYYYmmdd-HHMMSS.sql.gz`（目录 700、文件 600），gzip / CREATE TABLE / `-- Dump completed` 校验通过才落盘，保留 14 天；
+- 日志 `/var/log/zhixing-v4-backup.log`。恢复：`gzip -dc <备份> | docker exec -i -e MYSQL_PWD=... zhixing-quiz-prod-mysql-1 mysql -uzhixing_v4`（dump 带 `CREATE DATABASE`/`USE zhixing_v4`）。

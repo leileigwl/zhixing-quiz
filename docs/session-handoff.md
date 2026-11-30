@@ -47,7 +47,7 @@
 - 服务器：代码 `/opt/zhixing-v4/app`；密钥 `/opt/zhixing-v4/backend.env` + `llm-secrets.env`（chmod 600，不入库）；compose 项目 `zhixing-v4`（`v4-api` 127.0.0.1:8020、`v4-worker`）；镜像 `zhixing-v4-backend:123aad6` / `:prod`；库 `zhixing_v4` + 用户 `zhixing_v4@%`；Redis db3；H5 `/var/www/zhixing-v4/h5`；Nginx `sites-available/zhixing-v4.conf`；Let's Encrypt 证书 `zhixing.leileigwl.cn`（certbot.timer 自动续期）。
 - 线上冒烟：首页 / health 200、HTTP→HTTPS 301、gzip + 安全头、未登录 401、跨域 Origin 不放行；真实 SMTP 发出验证码；邮箱登录（测试时服务端注入已知验证码）→ JWT → 学习方法指南预置；导入一篇短文 → ARQ（V4 worker）→ 真实 GLM 拆出 2 题，冒烟学习集已删除；V3 worker 未收到任何 V4 任务。study 首页 / health 200、hello-agent 200。
 - **未实机验证**：浏览器真机渲染（沙箱 Chromium 缺系统库，只验证了 HTML / JS / API）；复习提醒 cron 首次 08:00 触发。
-- 待办：V4 库未纳入 `backup-mysql.sh` 每日备份（README 有手工导出命令）；按 AGENTS.md 上线前安全审计门控仍待执行。
+- 已完成（2026-12-01）：V4 库 `zhixing_v4` 每日 03:45 备份（`deploy-v4.sh backup-cron`，/var/backups/zhixing-v4，保留 14 天）；按 AGENTS.md 上线前安全审计门控仍待执行。
 
 ## 本轮（2026-11-30 12:42 之后，用户指令）
 - [x] **采分点统一 1 分**：总分 = 采分点个数。`RubricItem.score` 校验器强制 1；文档里的「（2分）」只去掉不采用；模型输出分值忽略；读库时存量旧分值也归一；前端预览去掉分值输入，显示「N 道题、M 个采分点，满分 M 分」。（历史已批改轮次的 answer_records 分数保留原值，不回算。）

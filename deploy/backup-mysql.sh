@@ -11,7 +11,9 @@
 #   4. 删除超过 $RETENTION_DAYS 天的旧备份。
 # 恢复步骤见 docs/deploy.md §4.1。
 #
-# 可用环境变量覆盖：ENV_FILE、BACKUP_DIR、RETENTION_DAYS、COMPOSE_PROJECT
+# 可用环境变量覆盖：ENV_FILE、BACKUP_DIR、RETENTION_DAYS、COMPOSE_PROJECT、DUMP_USER、LOCK_FILE
+#   DUMP_USER 默认 root（V3 行为不变）；V4 独立实例由 deploy/v4/deploy-v4.sh backup 以库专用用户 zhixing_v4 调用，
+#   非 root 用户自动加 --no-tablespaces（库级账号没有 PROCESS 权限）。
 
 set -euo pipefail
 umask 077
@@ -21,7 +23,8 @@ ENV_FILE="${ENV_FILE:-$REPO_DIR/backend/.env}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/zhixing-quiz}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-zhixing-quiz-prod}"
-LOCK_FILE="/run/lock/zhixing-quiz-backup.lock"
+DUMP_USER="${DUMP_USER:-root}"
+LOCK_FILE="${LOCK_FILE:-/run/lock/zhixing-quiz-backup.lock}"
 
 log() { printf '%s [backup] %s\n' "$(date '+%F %T %Z')" "$*"; }
 die() { log "失败：$*"; exit 1; }
@@ -57,11 +60,14 @@ FINAL="$BACKUP_DIR/${DB_NAME}-${STAMP}.sql.gz"
 PART="$BACKUP_DIR/.${DB_NAME}-${STAMP}.sql.gz.part"
 trap 'rm -f "$PART"' EXIT
 
+EXTRA_ARGS=()
+[[ "$DUMP_USER" == "root" ]] || EXTRA_ARGS+=(--no-tablespaces)
+
 log "开始备份库 ${DB_NAME} → ${FINAL}"
 START=$(date +%s)
 docker exec -i -e MYSQL_PWD "$CID" \
-  mysqldump -uroot \
-    --single-transaction --quick \
+  mysqldump -u"$DUMP_USER" \
+    --single-transaction --quick ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} \
     --routines --triggers --events \
     --set-gtid-purged=OFF \
     --default-character-set=utf8mb4 \
