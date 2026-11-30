@@ -17,7 +17,7 @@ test.describe('未登录：门头页 → 登录页', () => {
   })
 
   test('直接打开应用内页面仍先去登录页（authGuard）', async ({ page }) => {
-    await page.goto('/#/pages/mastery/index')
+    await page.goto('/#/pages/sets/index')
     await expect(page).toHaveURL(/#\/pages\/login\/index/)
     await expect(visiblePage(page).locator('.login-title')).toHaveText('邮箱登录')
   })
@@ -45,7 +45,7 @@ test.describe('未登录：门头页 → 登录页', () => {
     await expect.poll(() => calls.filter((c) => c.includes('/auth/email/send-code')).length).toBe(1)
   })
 
-  test('邮箱验证码登录成功后进入应用首页（新用户三步引导）', async ({ page }) => {
+  test('邮箱验证码登录成功后进入「今日」', async ({ page }) => {
     await page.goto('/#/pages/login/index')
     const login = visiblePage(page)
     await login.locator('.agree-hit').click()
@@ -54,7 +54,7 @@ test.describe('未登录：门头页 → 登录页', () => {
     await login.locator('.login-col input').nth(1).fill('123456')
     await login.locator('.btn-login').click()
     await expect(page).toHaveURL(/#\/pages\/index\/index/)
-    await expect(visiblePage(page).locator('.zx-onb-title')).toBeVisible()
+    await expect(visiblePage(page).locator('.wb-eyebrow').first()).toHaveText('今日')
   })
 })
 
@@ -63,14 +63,14 @@ test.describe('已登录（mock token）', () => {
     await context.addInitScript(LOGIN_INIT_SCRIPT)
   })
 
-  test('根路径直接进应用首页；新用户看到空状态引导与「示意」标注', async ({ page, context }) => {
+  test('根路径直接进「今日」；新用户只有预置指南、没有假数据', async ({ page, context }) => {
     await installMockApi(context, 'newUser')
     await page.goto('/')
     await expect(page).not.toHaveURL(/pages\/(landing|login)\/index/)
     const home = visiblePage(page)
-    await expect(home.locator('.zx-onb-title')).toHaveText('三步开始你的第一轮练习')
-    await expect(home.locator('.zx-onb-tag').first()).toHaveText('示意')
-    await expect(home.locator('.home-overview-card')).toHaveCount(0)
+    await expect(home.locator('.wb-card-hero .wb-big')).toHaveText('0')
+    await expect(home.getByText('学习方法指南：为什么用输出式背题法？')).toBeVisible()
+    await expect(home.getByText('官方指南')).toBeVisible()
   })
 
   test('门头页对已登录用户仍可访问，点开始使用回到应用首页', async ({ page, context }) => {
@@ -81,36 +81,98 @@ test.describe('已登录（mock token）', () => {
     await expect(page).toHaveURL(/#\/pages\/index\/index/)
   })
 
-  test('手机：底部 Dock 四个 tab 依次切换', async ({ page, context }) => {
+  test('手机：底部 Dock 三个 tab 依次切换', async ({ page, context }) => {
     await installMockApi(context, 'withData')
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/#/pages/index/index')
-    const expectations: Array<[string, RegExp, string]> = [
-      ['口袋', /pages\/knowledge\/index/, '.knowledge-page'],
-      ['曲线', /pages\/mastery\/index/, '.mastery-page'],
-      ['我的', /pages\/profile\/index/, '.profile-page'],
-      ['今日', /pages\/index\/index/, '.index-page'],
-    ]
-    for (const [label, url, cls] of expectations) {
+    for (const [label, url] of [
+      ['学习集', /pages\/sets\/index/],
+      ['我的', /pages\/profile\/index/],
+      ['今日', /pages\/index\/index/],
+    ] as Array<[string, RegExp]>) {
       await visiblePage(page).locator(`.zx-dock-tab[aria-label="${label}"]`).click()
       await expect(page).toHaveURL(url)
-      await expect(visiblePage(page).locator(cls)).toBeVisible()
     }
+    await expect(visiblePage(page).locator('.zx-dock-tab')).toHaveCount(3)
   })
 
-  test('宽屏：左侧侧栏四个入口依次切换', async ({ page, context }) => {
+  test('宽屏：侧栏三个入口 +「导入资料」', async ({ page, context }) => {
     await installMockApi(context, 'withData')
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/#/pages/index/index')
     for (const [label, url] of [
-      ['口袋', /pages\/knowledge\/index/],
-      ['曲线', /pages\/mastery\/index/],
+      ['学习集', /pages\/sets\/index/],
       ['我的', /pages\/profile\/index/],
       ['今日', /pages\/index\/index/],
     ] as Array<[string, RegExp]>) {
       await visiblePage(page).locator(`.zx-sn-item[aria-label="${label}"]`).click()
       await expect(page).toHaveURL(url)
     }
+    await visiblePage(page).getByText('+ 导入资料').click()
+    await expect(page).toHaveURL(/pages\/import\/index/)
+  })
+})
+
+test.describe('学习闭环（mock 后端）', () => {
+  test.beforeEach(async ({ context }) => {
+    await context.addInitScript(LOGIN_INIT_SCRIPT)
+  })
+
+  test('学习集 → 章节读讲义（无答案、讲义不执行脚本）→ 闭卷盲答 → 交卷 → 复盘对照', async ({ page, context }) => {
+    const calls = await installMockApi(context, 'newUser')
+    await page.goto('/#/pages/sets/index')
+    await visiblePage(page).getByText('学习方法指南：为什么用输出式背题法？').click()
+    await expect(page).toHaveURL(/pages\/set-detail\/index/)
+    await visiblePage(page).getByText('第 1 章 为什么不只是看懂', { exact: true }).click()
+    await expect(page).toHaveURL(/pages\/chapter-study\/index\?chapterId=ch1/)
+
+    const study = visiblePage(page)
+    await expect(study.locator('.wb-md strong')).toHaveText('这种熟悉感是一种错觉')
+    await expect(study.locator('.wb-md')).toContainText('<script>window.__xss = 1</script>')
+    expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined()
+    await expect(study.getByText('熟悉感是错觉；看得懂不等于讲得出。')).toHaveCount(0)
+
+    await study.getByText('我已读完，开始闭卷盲答').click()
+    await study.locator('textarea').first().fill('熟悉不代表会')
+    await study.getByText('整章交卷批改').click()
+    await expect(page).toHaveURL(/pages\/round-report\/index\?roundId=rd1/)
+
+    const report = visiblePage(page)
+    await expect(report.locator('.wb-big')).toHaveText('75%')
+    await expect(report.getByText('没讲清“讲得出”')).toBeVisible()
+    await report.getByText('展开标准答案与原文').click()
+    await expect(report.getByText('熟悉感是错觉；看得懂不等于讲得出。')).toBeVisible()
+    await report.getByText('标为重错').click()
+    await expect.poll(() => calls.some((c) => c.includes('/answers/q1/flag'))).toBe(true)
+    expect(calls.some((c) => c.includes('/study/rounds/rd1/submit'))).toBe(true)
+  })
+
+  test('解析预览：显示采分点与原文锚点，确认后进入章节', async ({ page, context }) => {
+    const calls = await installMockApi(context, 'newUser')
+    await page.goto('/#/pages/preview/index?chapterId=ch2')
+    const preview = visiblePage(page)
+    await expect(preview.getByText('从你的资料里抽出 1 道题、1 个采分点。看一眼，不对就直接改。')).toBeVisible()
+    await preview.getByText('定位').click()
+    await expect(preview.locator('.wb-md mark')).toHaveText('讲义加配套答案')
+    await preview.getByText('确认入库，开始学习').click()
+    await expect.poll(() => calls.some((c) => c.includes('/chapters/ch2/preview/confirm'))).toBe(true)
+  })
+
+  test('今日 → 重错复习：盲答 → 采分点批改 → 自评结算', async ({ page, context }) => {
+    await installMockApi(context, 'withData')
+    await page.goto('/#/pages/index/index')
+    const home = visiblePage(page)
+    await expect(home.locator('.wb-card-hero .wb-big')).toHaveText('1')
+    await expect(home.getByText('续练')).toBeVisible()
+    await home.getByText('开始复习').click()
+    await expect(page).toHaveURL(/pages\/anki-review\/index/)
+    const anki = visiblePage(page)
+    await expect(anki.getByText('为什么反复看笔记会让人误以为掌握了？')).toBeVisible()
+    await anki.locator('textarea').fill('熟悉感是错觉，看得懂不等于讲得出')
+    await anki.getByText('提交，看采分点').click()
+    await expect(anki.getByText('建议：清晰讲出')).toBeVisible()
+    await anki.locator('.wb-sticky-bar').getByText('清晰讲出').click()
+    await expect(anki.getByText('今天复习了 1 道')).toBeVisible()
   })
 })
 
@@ -120,7 +182,7 @@ const VIEWPORTS = [
   { name: 'iPad 竖屏 1032×1376', width: 1032, height: 1376 },
   { name: '桌面 1440', width: 1440, height: 900 },
 ]
-const APP_PAGES = ['index', 'knowledge', 'mastery', 'profile']
+const APP_PAGES = ['index', 'sets', 'profile']
 
 async function scrollToBottom(page: Page) {
   await page.evaluate(() => {
