@@ -1,8 +1,20 @@
 # Session handoff：交接清单
 
-> 最后更新：2026-12-01 CST（**V4.1 后端层：整书切分 + 缓存 + 队列可靠性**，分支 `feat/v41-bigfile-cache-queue`）；上一条：2026-11-30 13:05 CST（V4.0 Slice 1–4 + 1 分制 + MOVEPOP + Agent 层）
+> 最后更新：2026-12-01 CST（**V4.1 前端层：上传引导 + 一键体验 + 门头页一屏简介 + 整本书进度**，分支 `feat/v41-upload-guide-demo`）；上一条：V4.1 后端层（PR #14，main `fd07491`）
 
 > 线上现状（main 合入记录）：V3.0 已于 2026-11-26 上线 main `6fa6ccb`（study.leileigwl.cn）；回滚 `cp -a /var/www/zhixing-quiz/h5.bak-20261126-1052/. /var/www/zhixing-quiz/h5/`。V4.0 另起独立部署，不动 study 线上服务。
+
+## V4.1 上传引导 + 一键体验 + 门头页简介（2026-12-01，分支 `feat/v41-upload-guide-demo`）
+
+> 用户授权本层**跳过原型确认**（AGENTS.md 原型门控按授权跳过），但要求每个控件 / 引导步骤 / 点击流程都用 Playwright 实际点过并截图（`docs/screenshots/v41/`，手机 390 + 桌面 1280，共 37 张）。中途合入 main（PR #14），按其接口接了 20MB / `reused` / 整书进度与挑章拆题。
+
+- [x] **一键体验（后端）**：`POST /api/v1/auth/demo-login`，`DEMO_LOGIN_ENABLED` 默认关；每次点击新建隔离临时账号（`users.is_demo` / `demo_expires_at` + `idx_users_demo_expiry`），JWT 与账号同寿命；每 IP 5 / 全站 300 每小时；体验账号 AI 每日 20 次、不能传头像；预置《学习方法指南》+ 已就绪《示例：水的三态变化》（4 题，确定性解析）；worker 每 30 分钟清理到期账号与上传文件。`backend/app/services/{demo_service,sample_material_service}.py`、`repositories/demo_repository.py`、`tests/test_v41_demo_login.py`。
+- [x] **门头页**：MOVEPOP 一屏（是什么 / 三步 /「一键体验」「登录」/ 备案号），已登录显示「继续学习」；体验未开放 / 太频繁有可读提示。「今日」「我的」顶部 `DemoBanner`（剩余小时 +「用邮箱登录」）。
+- [x] **导入页**：`UploadFlow` 5 步流程图、`CoachMarks` 5 步引导（首次自动、可跳过、键盘 ←/→/Esc、「怎么用？」重看）、格式与 20MB 提示、「用示例资料试一试」（两份 .md 走真实导入 → 解析预览）、友好报错（类型 / 太大 / 空 / 没选文件 / 413 / 5xx / 断网）、`reused` → 学习集详情并提示。
+- [x] **学习集详情**：整本书进度卡（轮询 `/progress`，页面隐藏停）+「挑几章来拆题」（默认前 2 个没拆 / 拆失败的章节，`POST /sets/{id}/extract`）；旧后端 / 单章 / 官方指南不显示进度卡。
+- 闸门（本地）：后端 ruff ✓、pytest（MariaDB 11.8 + Redis）**276 passed, 2 skipped**；前端 lint / typecheck ✓、`test:coverage` 27 files / **216 passed**（lines 94.5）、`build:h5` / `build:weapp` ✓、`pnpm e2e` **55 passed**（原 36 + 新 19）。沙箱首次跑 Playwright 需 `sudo npx playwright install-deps chromium`。
+- **部署需要的环境变量**：`DEMO_LOGIN_ENABLED=true`（开启一键体验）；可选 `DEMO_USER_TTL_HOURS=24`、`DEMO_LOGIN_IP_HOURLY_LIMIT=5`、`DEMO_LOGIN_GLOBAL_HOURLY_LIMIT=300`、`DEMO_LLM_DAILY_CALL_LIMIT=20`；反代后务必设 `CLIENT_IP_HEADER=X-Real-IP`，否则按 IP 限流会把所有人当成同一个 IP。worker 需在跑（定时清理）。
+- **未实机验证**：真实后端 + 浏览器的一键体验全链路（e2e 为 mock 后端；后端契约测试覆盖真实 MySQL）；iOS Safari / 微信内置浏览器上引导遮罩的定位；真实整本书的进度轮询体验。
 
 ## V4.1 后端层：大文件整书切分 + 缓存 + 消息队列可靠性（2026-12-01，分支 `feat/v41-bigfile-cache-queue`）
 
