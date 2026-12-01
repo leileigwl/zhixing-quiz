@@ -231,3 +231,23 @@ async def latest_for_targets(user_id: int, set_id: str, op: str) -> dict[str, di
             (set_id, user_id, op),
         )
         return {r["target_id"]: _row(r) for r in await cur.fetchall()}
+
+
+async def count_inflight(user_id: int, op: str) -> int:
+    """该用户某类任务在途数（queued + running），用于 per-user 并发上限。"""
+    async with _cursor() as cur:
+        await cur.execute(
+            "SELECT COUNT(*) AS n FROM study_jobs WHERE user_id = %s AND op = %s AND status IN ('queued', 'running')",
+            (user_id, op),
+        )
+        row = await cur.fetchone()
+        return int((row or {}).get("n") or 0)
+
+
+async def latest_for_target(user_id: int, op: str, target_id: str) -> Optional[dict]:
+    async with _cursor() as cur:
+        await cur.execute(
+            f"SELECT {_COLS} FROM study_jobs WHERE user_id = %s AND op = %s AND target_id = %s ORDER BY id DESC LIMIT 1",
+            (user_id, op, target_id),
+        )
+        return _row(await cur.fetchone())

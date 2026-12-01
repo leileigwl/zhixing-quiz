@@ -159,6 +159,11 @@ async def start(result: SubmitResult) -> None:
 async def dispatch(job: dict, defer: float = 0.0) -> None:
     settings = get_settings()
     pool = get_arq_pool()
+    if settings.enable_arq_queue and pool is None:
+        # V4.3：开启队列时 API 进程绝不在请求链路里跑任务（LLM 调用只在 worker）。
+        # 连接池暂不可用 → 任务保持 queued，巡检（job_lost_grace_seconds）会重新投递。
+        logger.warning("job_dispatch_no_pool", job_id=job["job_id"])
+        return
     if settings.enable_arq_queue and pool is not None:
         queue_name = settings.arq_bulk_queue_name if job["queue"] == LOW else None
         try:

@@ -22,6 +22,7 @@ from app.core.exceptions import (
     AuthorizationError,
     InvalidUploadError,
     KnowledgeBaseError,
+    RateLimitError,
     ResourceNotFoundError,
     ServiceUnavailableError,
 )
@@ -954,25 +955,107 @@ async def save_draft(user_id: int, round_id: str, answers: dict[str, Any]) -> di
 
 
 async def submit_round(user_id: int, round_id: str, answers: Optional[dict[str, Any]]) -> dict:
+    """V4.3 异步交卷：只做「落草稿 + CAS draft→grading + 入队」，立即返回 queued；LLM 只在 worker 里跑。
+
+    幂等：draft→grading 的 CAS 保证同一轮只交一次；同一轮重复提交（双击 / 网络重试）返回同一个任务。
+    per-user 上限：同一用户同时在批改的轮数 ≤ GRADE_USER_CONCURRENCY（默认 2）。
+    """
     row = await _require_round(user_id, round_id)
+    if row["status"] in ("grading", "completed"):
+        job = await job_repository.latest_for_target(user_id, job_queue.OP_GRADE, round_id)
+        return _submit_view(round_id, job, row["status"])
     draft = row.get("draft") or {}
     if answers:
         draft = {**draft, **answers}
     draft = round_logic.sanitize_draft(draft, set(row["question_uids"]))
+    cap = max(1, int(getattr(get_settings(), "grade_user_concurrency", 2) or 2))
+    if await job_repository.count_inflight(user_id, job_queue.OP_GRADE) >= cap:
+        raise RateLimitError(f"已有 {cap} 章正在批改，等其中一章出结果再交卷吧")
     if not await repo.mark_round_grading(user_id, round_id, draft):
-        raise KnowledgeBaseError("该轮已交卷，请勿重复提交")
+        current = await repo.get_round(user_id, round_id)
+        job = await job_repository.latest_for_target(user_id, job_queue.OP_GRADE, round_id)
+        return _submit_view(round_id, job, (current or row)["status"])
+    return await _enqueue_grade(user_id, round_id, draft, len(row["question_uids"]))
+
+
+async def _enqueue_grade(user_id: int, round_id: str, draft: dict, total: int) -> dict:
     task_id = _uid("task")
-    # 交卷批改是用户在等的交互任务：高优先级队列。draft→grading 的 CAS 已保证同一轮只交一次
+    # 交卷批改是用户在等的交互任务：高优先级队列
     result = await job_queue.submit(
         user_id=user_id, op=job_queue.OP_GRADE, target_id=round_id,
         content_hash=hashlib.sha256(json.dumps(draft, ensure_ascii=False, sort_keys=True).encode()).hexdigest(),
         params={}, queue=job_queue.HIGH, task_id=task_id, force=True,
     )
     if not result.created:
-        return {"round_id": round_id, "task_id": result.job.get("task_id") or task_id, "status": "grading"}
-    await repo.create_task(task_id, user_id, "grade_round", round_id, len(row["question_uids"]))
+        return _submit_view(round_id, result.job, "grading")
+    await repo.create_task(task_id, user_id, "grade_round", round_id, total)
+    await repo.update_task(task_id, message="已排队，马上开始批改")
     await job_queue.start(result)
-    return {"round_id": round_id, "task_id": task_id, "status": "grading"}
+    return _submit_view(round_id, {**result.job, "task_id": task_id}, "grading")
+
+
+def _submit_view(round_id: str, job: Optional[dict], round_status: str) -> dict:
+    status = "completed" if round_status == "completed" else ("failed" if round_status == "failed" else "queued")
+    return {
+        "round_id": round_id,
+        "task_id": (job or {}).get("task_id"),
+        "job_id": (job or {}).get("job_id"),
+        "status": status,
+        "round_status": round_status,
+        "poll_url": f"/api/v1/study/rounds/{round_id}/status",
+    }
+
+
+_PHASE = {"draft": "draft", "grading": "grading", "completed": "done", "failed": "failed"}
+
+
+async def get_round_status(user_id: int, round_id: str) -> dict:
+    """V4.3 轻量轮询：轮次状态 + 任务进度（只读 MySQL，不碰 LLM）。phase: draft / queued / grading / done / failed。"""
+    row = await _require_round(user_id, round_id)
+    chapter = await repo.get_chapter(user_id, row["chapter_id"]) or {}
+    job = await job_repository.latest_for_target(user_id, job_queue.OP_GRADE, round_id)
+    task = await repo.get_task(user_id, job["task_id"]) if job and job.get("task_id") else None
+    phase = _PHASE.get(row["status"], row["status"])
+    if phase == "grading" and job and job["status"] == "queued" and (task or {}).get("status") != "running":
+        phase = "queued"
+    return jsonable_encoder({
+        "round_id": round_id,
+        "chapter_id": row["chapter_id"],
+        "chapter_title": chapter.get("title") or "",
+        "set_id": chapter.get("set_id") or "",
+        "set_title": chapter.get("set_title") or "",
+        "round_number": row["round_number"],
+        "status": row["status"],
+        "phase": phase,
+        "job_id": (job or {}).get("job_id"),
+        "job_status": (job or {}).get("status"),
+        "attempts": int((job or {}).get("attempts") or 0),
+        "max_attempts": int((job or {}).get("max_attempts") or 0),
+        "task_id": (job or {}).get("task_id"),
+        "progress_done": int((task or {}).get("progress_done") or 0),
+        "progress_total": int((task or {}).get("progress_total") or len(row["question_uids"])),
+        "stage_message": (task or {}).get("stage_message") or "",
+        "error_message": ((task or {}).get("error_message") or "") if phase == "failed" else "",
+        "total_score": row.get("total_score"),
+        "max_score": row.get("max_score"),
+        "wrong_count": row.get("wrong_count"),
+        "submitted_at": row.get("submitted_at"),
+        "completed_at": row.get("completed_at"),
+    })
+
+
+async def retry_round(user_id: int, round_id: str) -> dict:
+    """V4.3 批改失败后「重试」：failed → grading，重新入队（草稿原样保留）。"""
+    row = await _require_round(user_id, round_id)
+    if row["status"] != "failed":
+        job = await job_repository.latest_for_target(user_id, job_queue.OP_GRADE, round_id)
+        return _submit_view(round_id, job, row["status"])
+    cap = max(1, int(getattr(get_settings(), "grade_user_concurrency", 2) or 2))
+    if await job_repository.count_inflight(user_id, job_queue.OP_GRADE) >= cap:
+        raise RateLimitError(f"已有 {cap} 章正在批改，稍后再重试")
+    if not await repo.reopen_failed_round(user_id, round_id):
+        raise KnowledgeBaseError("该轮当前不能重新批改")
+    return await _enqueue_grade(user_id, round_id, row.get("draft") or {}, len(row["question_uids"]))
 
 
 def _today() -> str:
@@ -1062,20 +1145,30 @@ async def _grade_core(task_id: Optional[str], user_id: int, round_id: str) -> No
     questions = await repo.get_questions_by_uids(user_id, row["question_uids"])
     draft = row.get("draft") or {}
     total = len(questions)
-    for idx, question in enumerate(questions, start=1):
-        if task_id:
-            await repo.update_task(task_id, done=idx - 1, total=total,
-                                   message=f"AI 正在批改第 {idx}/{total} 题")
-        answer = str(draft.get(question["question_uid"], ""))
-        result, grader = await _grade_one(question, answer, user_id)
-        await repo.save_answer_record(
-            round_id=round_id, question_uid=question["question_uid"], user_id=user_id,
-            user_answer=answer, checks=[c.model_dump() for c in result.checks],
-            score=result.score, max_score=result.max_score, grader=grader,
-            auto_wrong=result.auto_wrong,
-        )
-        if result.auto_wrong:
-            await activate_card(user_id, question)
+    if task_id:
+        await repo.update_task(task_id, done=0, total=total, message=f"AI 正在批改（0/{total}）")
+    # V4.3：一轮内多题并发批改（每题仍走 缓存→预算→重试/熔断/降级；全局 LLM 舱壁另有上限）
+    sem = asyncio.Semaphore(max(1, int(getattr(get_settings(), "grade_question_concurrency", 3) or 1)))
+    done = 0
+
+    async def grade(question: dict) -> None:
+        nonlocal done
+        async with sem:
+            answer = str(draft.get(question["question_uid"], ""))
+            result, grader = await _grade_one(question, answer, user_id)
+            await repo.save_answer_record(
+                round_id=round_id, question_uid=question["question_uid"], user_id=user_id,
+                user_answer=answer, checks=[c.model_dump() for c in result.checks],
+                score=result.score, max_score=result.max_score, grader=grader,
+                auto_wrong=result.auto_wrong,
+            )
+            if result.auto_wrong:
+                await activate_card(user_id, question)
+            done += 1
+            if task_id:
+                await repo.update_task(task_id, done=done, total=total, message=f"AI 正在批改（{done}/{total}）")
+
+    await asyncio.gather(*(grade(q) for q in questions))
     await repo.complete_round(round_id)
     await invalidate_set_list(user_id)
     if task_id:

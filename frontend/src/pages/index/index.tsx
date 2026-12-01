@@ -9,6 +9,7 @@ import type { LearningSetItem, ReviewSummary } from '../../services/study/types'
 import { setNavDueCount } from '../../components/SideNav/navBadge'
 import ResponsiveNav from '../../components/ResponsiveNav'
 import IcpFooter from '../../components/IcpFooter'
+import GradingNotice from '../../components/GradingNotice'
 import DemoBanner from '../../components/DemoBanner'
 import LineIcon from '../../components/LineIcon'
 import EmptyState from '../../components/EmptyState'
@@ -57,6 +58,7 @@ export default function TodayPage() {
       </View>
 
       <DemoBanner />
+      <GradingNotice active={dockVisible} />
 
       <View className='wb-grid is-split'>
         <View className='wb-col'>

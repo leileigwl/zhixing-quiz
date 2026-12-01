@@ -157,7 +157,7 @@ class WorkerSettings:
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     timezone = ZoneInfo("Asia/Shanghai")
-    max_jobs = 10
+    max_jobs = get_settings().arq_max_jobs
     job_timeout = 600  # V4.1 单章交互拆题按块多次调用模型，300s 偏紧
     keep_result = 300
 

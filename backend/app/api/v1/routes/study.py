@@ -207,10 +207,22 @@ async def save_draft(round_id: str, req: DraftRequest, user_id: int = Depends(ge
     return _ok(await study_service.save_draft(user_id, round_id, req.answers))
 
 
-@router.post("/rounds/{round_id}/submit", response_model=ApiResponse)
+@router.post("/rounds/{round_id}/submit", response_model=ApiResponse, status_code=202)
 async def submit_round(round_id: str, req: DraftRequest, user_id: int = Depends(get_current_user)):
+    """V4.3 异步交卷：202 + {status: queued, round_id, job_id, task_id}；结果轮询 /rounds/{id}/status。"""
     await check_rate_limit_async(f"study:submit:{user_id}", 10, 60, "交卷过于频繁，请稍后再试")
     return _ok(await study_service.submit_round(user_id, round_id, req.answers))
+
+
+@router.get("/rounds/{round_id}/status", response_model=ApiResponse)
+async def round_status(round_id: str, user_id: int = Depends(get_current_user)):
+    return _ok(await study_service.get_round_status(user_id, round_id))
+
+
+@router.post("/rounds/{round_id}/retry", response_model=ApiResponse, status_code=202)
+async def retry_round(round_id: str, user_id: int = Depends(get_current_user)):
+    await check_rate_limit_async(f"study:submit:{user_id}", 10, 60, "操作过于频繁，请稍后再试")
+    return _ok(await study_service.retry_round(user_id, round_id))
 
 
 @router.get("/rounds/{round_id}/report", response_model=ApiResponse)

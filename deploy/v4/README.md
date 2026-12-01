@@ -21,7 +21,12 @@ V4 容器加入 V3 的 Docker 网络 `zhixing-quiz-prod_default`，按容器名�
 ## 密钥文件（只在服务器，chmod 600，绝不提交）
 
 - `/opt/zhixing-v4/backend.env`：`APP_ENV=production`、`JWT_SECRET`、`CORS_ORIGINS=https://zhixing.leileigwl.cn`、`SMTP_*`（从 V3 复制）、`ENABLE_ARQ_QUEUE=true`、`MYSQL_USER/PASSWORD/DATABASE=zhixing_v4`、`LLM_DAILY_CALL_LIMIT_PER_USER` 等。由 `deploy-v4.sh init-db` 生成，口令在服务器上随机生成，不会打印。
-- `/opt/zhixing-v4/llm-secrets.env`：`LLM_API_KEY / LLM_BASE_URL / LLM_MODEL / LLM_EXTRA_BODY`（手工放置）。
+- `/opt/zhixing-v4/llm-secrets.env`：`LLM_API_KEY / LLM_BASE_URL / LLM_MODEL / LLM_EXTRA_BODY`（手工放置，SCNet GLM，V4.3 起作为备用）。
+  V4.3 主模型（火山方舟 DeepSeek）：`LLM_PRIMARY_BASE_URL / LLM_PRIMARY_MODEL` 写在 `backend.env`（非密钥）；
+- `/opt/zhixing-v4/ark-key.env`（**可选**，chmod 600，单行 `LLM_PRIMARY_API_KEY=...`）：compose 里以 `required: false` 的 env_file 加载。
+  文件不存在 → 只用 SCNet GLM；放好后
+  `V4_HOME=/opt/zhixing-v4 docker compose -f deploy/v4/docker-compose.v4.yml -p zhixing-v4 up -d --no-build v4-api v4-worker` 重建即切到 Ark 主模型（GLM 自动退为备用）。
+  preflight 会拒绝把这个 key 写进 backend.env / llm-secrets.env。worker 日志 `llm_served model=...` 可确认是哪家在批改。
 
 ## 首次部署
 

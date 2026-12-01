@@ -11,7 +11,8 @@
 #   V4_HOME=/opt/zhixing-v4 docker compose -f deploy/v4/docker-compose.v4.yml -p zhixing-v4 up -d --no-build
 # 密钥文件（只在服务器，chmod 600，绝不提交）：
 #   $V4_HOME/backend.env      应用配置（JWT / SMTP / MySQL 账号等）
-#   $V4_HOME/llm-secrets.env  LLM_API_KEY / LLM_BASE_URL / LLM_MODEL / LLM_EXTRA_BODY
+#   $V4_HOME/llm-secrets.env  LLM_API_KEY / LLM_BASE_URL / LLM_MODEL / LLM_EXTRA_BODY（SCNet GLM，V4.3 起为备用）
+#   $V4_HOME/ark-key.env      可选，LLM_PRIMARY_API_KEY（火山方舟主模型 key）
 
 name: zhixing-v4
 
@@ -25,6 +26,10 @@ x-v4-env: &v4-env
 x-v4-env-files: &v4-env-files
   - ${V4_HOME:-/opt/zhixing-v4}/backend.env
   - ${V4_HOME:-/opt/zhixing-v4}/llm-secrets.env
+  # V4.3 可选：火山方舟主模型 key（单行 LLM_PRIMARY_API_KEY=...，chmod 600）。
+  # 文件不存在 → 只用 LLM_*（SCNet GLM）；放好后 `up -d` 重建容器即切到 Ark 主模型。需 compose ≥ 2.24。
+  - path: ${V4_HOME:-/opt/zhixing-v4}/ark-key.env
+    required: false
 
 services:
   v4-api:

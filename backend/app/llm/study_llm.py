@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass, field
 from typing import Optional, Protocol
 
 import httpx
@@ -162,39 +163,77 @@ def _breaker_factory(names: list[str]):
     return factory
 
 
+@dataclass(frozen=True)
+class ProviderSpec:
+    """一个 OpenAI 兼容厂商的调用配置；extra_body 属于该厂商自己（如 SCNet GLM 的 thinking 开关）。"""
+
+    name: str
+    api_key: str
+    base_url: str
+    model: str
+    extra_body: dict = field(default_factory=dict)
+
+    def cache_key(self) -> tuple:
+        return (self.name, self.api_key, self.base_url, self.model, json.dumps(self.extra_body, sort_keys=True))
+
+
+def build_provider_specs(settings: object) -> list[ProviderSpec]:
+    """V4.3 模型路由（按顺序 = 降级顺序）：
+
+    1. LLM_PRIMARY_*（key + model 都有才启用，如火山方舟 DeepSeek）；
+    2. LLM_*（V4.1 起的线上配置，如 SCNet GLM）——有主模型时它就是备用；
+    3. LLM_FALLBACK_*（可选的再下一级）。
+    主模型 key 缺失时只剩 2/3：部署可以先于 key 到位，加上 key 重启即切换。
+    """
+    specs: list[ProviderSpec] = []
+    p_key = (getattr(settings, "llm_primary_api_key", "") or "").strip()
+    p_model = (getattr(settings, "llm_primary_model", "") or "").strip()
+    p_url = (getattr(settings, "llm_primary_base_url", "") or "").strip()
+    if p_key and p_model and p_url:
+        specs.append(ProviderSpec("primary", p_key, p_url, p_model,
+                                  parse_extra_body(getattr(settings, "llm_primary_extra_body", "") or "")))
+    api_key, base_url, model = resolve_llm_config(settings)
+    base_extra = parse_extra_body(getattr(settings, "llm_extra_body", "") or "")
+    if api_key:
+        specs.append(ProviderSpec("default", api_key, base_url, model, base_extra))
+    fb_model = (getattr(settings, "llm_fallback_model", "") or "").strip()
+    fb_key = (getattr(settings, "llm_fallback_api_key", "") or "").strip() or api_key
+    if fb_model and fb_key:
+        fb_url = (getattr(settings, "llm_fallback_base_url", "") or "").strip() or base_url
+        raw = getattr(settings, "llm_fallback_extra_body", None)
+        fb_extra = base_extra if raw is None else parse_extra_body(raw)
+        specs.append(ProviderSpec("fallback", fb_key, fb_url, fb_model, fb_extra))
+    return specs
+
+
 def get_study_llm() -> Optional[StudyLLM]:
-    """组装：LangChain 主模型 →（可选）备用模型，外层 ResilientStudyLLM（重试/熔断/降级/舱壁）。"""
+    """组装：主模型 → 备用模型（跨厂商），外层 ResilientStudyLLM（重试/熔断/降级/舱壁）。"""
     global _cached, _cached_key
     if _override is not None:
         return _override
     settings = get_settings()
-    api_key, base_url, model = resolve_llm_config(settings)
-    if not api_key:
+    specs = build_provider_specs(settings)
+    if not specs:
         return None
-    extra = parse_extra_body(getattr(settings, "llm_extra_body", ""))
-    fb_key = getattr(settings, "llm_fallback_api_key", "") or ""
-    fb_model = getattr(settings, "llm_fallback_model", "") or ""
-    fb_url = getattr(settings, "llm_fallback_base_url", "") or base_url
-    key = (api_key, base_url, model, json.dumps(extra, sort_keys=True), fb_key, fb_url, fb_model)
+    key = tuple(s.cache_key() for s in specs)
     if _cached is not None and key == _cached_key:
         return _cached
     common = dict(
         json_mode=getattr(settings, "llm_json_mode", True),
         max_tokens=getattr(settings, "llm_max_tokens", 4096),
         timeout=float(getattr(settings, "llm_timeout_seconds", 120.0)),
-        extra_body=extra,
     )
-    primary = LangChainStudyLLM.from_openai_compatible(api_key, base_url, model, **common)
-    fallbacks: list[StudyLLM] = []
-    names = [model]
-    if fb_model:
-        fallbacks.append(LangChainStudyLLM.from_openai_compatible(fb_key or api_key, fb_url, fb_model, **common))
-        names.append(fb_model)
+    models = [
+        LangChainStudyLLM.from_openai_compatible(s.api_key, s.base_url, s.model, extra_body=s.extra_body, **common)
+        for s in specs
+    ]
+    names = [s.model for s in specs]
     _cached = ResilientStudyLLM(
-        primary, fallbacks, max_concurrency=getattr(settings, "llm_max_concurrency", 8) or None,
-        breaker_factory=_breaker_factory(names),
+        models[0], models[1:], max_concurrency=getattr(settings, "llm_max_concurrency", 8) or None,
+        breaker_factory=_breaker_factory(names), names=names,
     )
     _cached_key = key
+    logger.info("study_llm_route", models=names)
     return _cached
 
 

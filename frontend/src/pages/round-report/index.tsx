@@ -1,8 +1,18 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Text, View } from '@tarojs/components'
-import Taro, { useDidShow } from '@tarojs/taro'
+import Taro, { useDidHide, useDidShow, useUnload } from '@tarojs/taro'
 import { waitForLogin } from '../../services/api'
-import { flagAnswer, getRoundReport } from '../../services/study/studyApi'
+import { flagAnswer, getRoundReport, getRoundStatus, retryRound } from '../../services/study/studyApi'
+import {
+  createRoundPoller,
+  gradingText,
+  removePending,
+  updatePending,
+  type RoundPoller,
+  type RoundStatus,
+} from '../../services/study/gradingWatch'
+import { clearLocalDraft } from '../../services/study/draftStore'
+import { taroStorage } from '../../services/study/taroStorage'
 import { usePageParam, replaceTo, studyUrl } from '../../services/study/routes'
 import { countByStatus, formatScore, scorePercent } from '../../services/study/reviewModel'
 import type { RoundReport } from '../../services/study/types'
@@ -10,29 +20,84 @@ import RubricChecklist from '../../components/workbench/RubricChecklist'
 import MarkdownView from '../../components/workbench/MarkdownView'
 import IcpFooter from '../../components/IcpFooter'
 import InlineText from '../../components/workbench/InlineText'
-import Crumbs, { navigateCrumb } from '../../components/workbench/Crumbs'
+import Crumbs, { goTab, navigateCrumb } from '../../components/workbench/Crumbs'
 import { CountUp, usePageEnter } from '../../components/motion'
-import { PageSkeleton } from '../../components/Skeleton'
+import { PageSkeleton, SkelCard } from '../../components/Skeleton'
 import { optimistic } from '../../services/study/optimistic'
 
-/** 分轮复盘：我的作答 + 采分点打勾 + 标准答案 + 原文锚点；可手动标 / 取消重错 */
+/**
+ * 分轮复盘：我的作答 + 采分点打勾 + 标准答案 + 原文锚点；可手动标 / 取消重错。
+ * V4.3 异步批改：交卷后直接进这里，先显示「批改中」（骨架 + 进度文案），轮询 /status（1s→3s 退避，
+ * 页面隐藏暂停、回来续上）；用户随时可以离开去看别的页面，回来自动接上；失败可「重试」。
+ */
 export default function RoundReportPage() {
   const roundId = usePageParam('roundId')
   const [report, setReport] = useState<RoundReport | null>(null)
+  const [status, setStatus] = useState<RoundStatus | null>(null)
+  const [retrying, setRetrying] = useState(false)
+  const [startedAt] = useState(() => Date.now())
+  const [, setNowTick] = useState(0)
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [pendingFlag, setPendingFlag] = useState<Record<string, boolean>>({})
   const rootRef = usePageEnter<HTMLDivElement>(report !== null)
+  const poller = useRef<RoundPoller | null>(null)
 
-  const load = useCallback(async () => {
-    await waitForLogin()
+  const loadReport = useCallback(async () => {
     try {
       setReport(await getRoundReport(roundId))
+      removePending(taroStorage, roundId)
+      clearLocalDraft(taroStorage, roundId)
     } catch (err) {
       Taro.showToast({ title: (err as Error).message || '加载失败', icon: 'none' })
     }
   }, [roundId])
 
+  const onStatus = useCallback((s: RoundStatus) => {
+    setStatus(s)
+    if (s.phase === 'done') void loadReport()
+    else if (s.phase === 'failed') updatePending(taroStorage, roundId, { failed: true })
+  }, [loadReport, roundId])
+
+  const ensurePoller = useCallback(() => {
+    if (!poller.current) {
+      poller.current = createRoundPoller({ fetchStatus: () => getRoundStatus(roundId), onStatus })
+    }
+    return poller.current
+  }, [roundId, onStatus])
+
+  const load = useCallback(async () => {
+    await waitForLogin()
+    if (report) return
+    ensurePoller().start()
+  }, [report, ensurePoller])
+
   useDidShow(() => void load())
+  useDidHide(() => poller.current?.pause())
+  useUnload(() => poller.current?.stop())
+  useEffect(() => () => poller.current?.stop(), [])
+
+  // 「排队有点多」文案需要随时间变化：批改中每 4s 重渲染一次
+  const grading = !report && (!status || status.phase === 'queued' || status.phase === 'grading')
+  useEffect(() => {
+    if (!grading) return
+    const h = setInterval(() => setNowTick((n) => n + 1), 4000)
+    return () => clearInterval(h)
+  }, [grading])
+
+  const onRetry = async () => {
+    if (retrying) return
+    setRetrying(true)
+    try {
+      await retryRound(roundId)
+      updatePending(taroStorage, roundId, { failed: false, done: false, notified: false })
+      setStatus((prev) => (prev ? { ...prev, phase: 'queued', error_message: '' } : prev))
+      ensurePoller().start()
+    } catch (err) {
+      Taro.showToast({ title: (err as Error).message || '重试失败', icon: 'none' })
+    } finally {
+      setRetrying(false)
+    }
+  }
 
   const withFlag = (prev: RoundReport | null, uid: string, flagged: boolean, isError?: boolean): RoundReport | null => {
     if (!prev) return prev
@@ -62,6 +127,65 @@ export default function RoundReportPage() {
     } finally {
       setPendingFlag((p) => ({ ...p, [uid]: false }))
     }
+  }
+
+  if (!report && status && status.phase !== 'done') {
+    const failed = status.phase === 'failed'
+    const total = status.progress_total || 0
+    const pct = total > 0 ? Math.round((status.progress_done / total) * 100) : 0
+    return (
+      <View ref={rootRef} className='zx-rpage wb-page'>
+        <Crumbs
+          items={[
+            { label: '学习集', url: studyUrl.sets(), tab: true },
+            ...(status.set_id ? [{ label: status.set_title || '学习集详情', url: studyUrl.setDetail(status.set_id) }] : []),
+            { label: status.chapter_title || '本章', url: studyUrl.chapter(status.chapter_id) },
+          ]}
+        />
+        <View className='wb-head'>
+          <View className='wb-col'>
+            <Text className='wb-title'>{`第 ${status.round_number} 轮复盘`}</Text>
+          </View>
+        </View>
+        <View className={`wb-card wb-card-hero wb-grading ${failed ? 'is-failed' : ''}`} role='status' aria-live='polite'>
+          <Text className='wb-eyebrow'>{failed ? '批改未完成' : '批改中'}</Text>
+          <Text className='wb-grading-text'>{gradingText(status, Date.now() - startedAt)}</Text>
+          {failed ? (
+            <>
+              <Text className='wb-sub'>作答已经保存好了，重试不用重新写。</Text>
+              <View className={`wb-btn is-light ${retrying ? 'is-disabled' : ''}`} style={{ marginTop: '12px' }} onClick={() => void onRetry()}>
+                <Text>{retrying ? '正在重新提交…' : '重试'}</Text>
+              </View>
+            </>
+          ) : (
+            <>
+              <View className='wb-grading-bar'>
+                <View className='wb-grading-fill' style={{ width: `${Math.max(6, pct)}%` }} />
+              </View>
+              <Text className='wb-sub'>不用在这里等：去看讲义、刷别的章节都行，批好了会提醒你。</Text>
+            </>
+          )}
+        </View>
+        {failed ? null : (
+          <>
+            <SkelCard lines={4} tag />
+            <SkelCard lines={3} tag />
+          </>
+        )}
+        <View className='wb-report-end' />
+        <View className='wb-sticky-tray'>
+          <View className='wb-sticky-bar'>
+            <View className='wb-btn is-ghost is-block' onClick={() => goTab(studyUrl.sets(), '学习集')}>
+              <Text>先去学习集</Text>
+            </View>
+            <View className='wb-btn is-block' onClick={() => goTab('/pages/index/index', '今日')}>
+              <Text>回今日</Text>
+            </View>
+          </View>
+        </View>
+        <IcpFooter />
+      </View>
+    )
   }
 
   if (!report) {
