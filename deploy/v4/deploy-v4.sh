@@ -10,10 +10,14 @@
 #   bash deploy/v4/deploy-v4.sh rollback           # 后端回滚到 zhixing-v4-backend:prev；H5 回滚到 h5.prev
 #   bash deploy/v4/deploy-v4.sh backup             # 立即备份 zhixing_v4 库一次（专用用户，复用 deploy/backup-mysql.sh）
 #   bash deploy/v4/deploy-v4.sh backup-cron        # 安装 /etc/cron.d/zhixing-v4-backup（每天 03:45，保留 14 天）
+#   bash deploy/v4/deploy-v4.sh study-on           # V4.4：study.leileigwl.cn 改指向 V4（同一份 H5 + /api → 8020），停用 V3 的 zhixing-quiz.conf 站点
+#   bash deploy/v4/deploy-v4.sh study-off          # 回切：study.leileigwl.cn 指回 V3（zhixing-quiz.conf），V3 容器一直在跑
 #
 # 只动 V4 自己的东西：compose 项目 zhixing-v4、镜像 zhixing-v4-backend:*、
 #   /etc/nginx/sites-available/zhixing-v4.conf、/var/www/zhixing-v4/h5。
-# 绝不触碰 V3（zhixing-quiz-prod-*、/opt/zhixing-quiz、/var/www/zhixing-quiz、study / vmark 站点）。
+# 绝不触碰 V3（zhixing-quiz-prod-*、/opt/zhixing-quiz、/var/www/zhixing-quiz、vmark 站点）。
+# 例外（V4.4，需显式执行）：study-on / study-off 只切换 study.leileigwl.cn 的 Nginx 站点指向，
+#   V3 的配置文件 sites-available/zhixing-quiz.conf 原样保留，V3 容器不停、不删。
 # 本脚本不会打印任何密钥。
 #
 # 可用环境变量覆盖：V4_HOME DOMAIN WEB_ROOT V4_API_PORT MIN_AVAILABLE_MB V4_BACKUP_DIR V4_BACKUP_RETENTION_DAYS
@@ -252,6 +256,40 @@ ROTATE
   log "已安装 $cron_file（每天 03:45），日志 /var/log/zhixing-v4-backup.log，备份目录 $V4_BACKUP_DIR（保留 ${V4_BACKUP_RETENTION_DAYS} 天）"
 }
 
+# ---- V4.4：study.leileigwl.cn 指向 V4（可回切）----
+STUDY_DOMAIN="${STUDY_DOMAIN:-study.leileigwl.cn}"
+STUDY_V4_SITE="/etc/nginx/sites-available/zhixing-v4-study.conf"
+V3_SITE_LINK="/etc/nginx/sites-enabled/zhixing-quiz.conf"
+V3_SITE="/etc/nginx/sites-available/zhixing-quiz.conf"
+
+cmd_study_on() {
+  [[ -f "/etc/letsencrypt/live/${STUDY_DOMAIN}/fullchain.pem" ]] || die "缺少 ${STUDY_DOMAIN} 证书"
+  [[ -f "$V3_SITE" ]] || die "缺少 $V3_SITE（回切要用，先确认备份）"
+  local bk; bk="/root/nginx-backups/study-on-$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$bk" && cp -a /etc/nginx/sites-available /etc/nginx/sites-enabled "$bk"/
+  log "已备份 Nginx 站点配置到 $bk"
+  DOMAIN="$STUDY_DOMAIN" render "$REPO_DIR/deploy/v4/nginx/zhixing-v4.conf.template" > "$STUDY_V4_SITE"
+  sed -i "1i # V4.4：${STUDY_DOMAIN} 指向 V4（由 deploy-v4.sh study-on 生成；回切 deploy-v4.sh study-off）" "$STUDY_V4_SITE"
+  rm -f "$V3_SITE_LINK"
+  ln -sf "$STUDY_V4_SITE" /etc/nginx/sites-enabled/zhixing-v4-study.conf
+  if ! nginx -t; then
+    rm -f /etc/nginx/sites-enabled/zhixing-v4-study.conf
+    ln -sf "$V3_SITE" "$V3_SITE_LINK"
+    die "nginx -t 失败，已恢复 study → V3，未 reload"
+  fi
+  systemctl reload nginx
+  log "https://${STUDY_DOMAIN} 已指向 V4（H5 $WEB_ROOT，/api → $API_UPSTREAM）；V3 容器未动"
+}
+
+cmd_study_off() {
+  [[ -f "$V3_SITE" ]] || die "缺少 $V3_SITE，无法回切"
+  rm -f /etc/nginx/sites-enabled/zhixing-v4-study.conf
+  ln -sf "$V3_SITE" "$V3_SITE_LINK"
+  nginx -t || die "nginx -t 失败，请检查 $V3_SITE"
+  systemctl reload nginx
+  log "https://${STUDY_DOMAIN} 已回切到 V3（zhixing-quiz.conf → 127.0.0.1:8010）"
+}
+
 case "${1:-}" in
   preflight) cmd_preflight ;;
   init-db)   cmd_init_db ;;
@@ -260,7 +298,9 @@ case "${1:-}" in
   web)       shift; cmd_web "${1:-}" ;;
   status)    cmd_status ;;
   rollback)  cmd_rollback ;;
+  study-on)  cmd_study_on ;;
+  study-off) cmd_study_off ;;
   backup)    cmd_backup ;;
   backup-cron) cmd_backup_cron ;;
-  *) sed -n '2,14p' "$0"; exit 1 ;;
+  *) sed -n '2,16p' "$0"; exit 1 ;;
 esac

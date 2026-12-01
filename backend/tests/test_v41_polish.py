@@ -66,21 +66,20 @@ async def _sample_sets(c, token: str) -> list[dict]:
 
 
 @needs_mysql
-async def test_demo_user_try_sample_opens_preseeded_set(mysql_pool, demo_on):  # noqa: F811
+async def test_demo_user_try_sample_is_forbidden_but_preseeded_set_exists(mysql_pool, demo_on):  # noqa: F811
+    """V4.4：体验账号不再提供导入（403 / 4031），预置的示例学习集仍然只有一份。"""
     async with _client() as c:
         d = (await c.post("/api/v1/auth/demo-login")).json()["data"]
         token = d["token"]
         [seeded] = await _sample_sets(c, token)
+        assert seeded["set_id"]
 
-        for _ in range(2):  # 连点两次「用示例资料试一试」
-            r = await c.post("/api/v1/study/sets/import", headers=_auth(token), files=SAMPLE_FILES, data=SAMPLE_FORM)
-            assert r.status_code == 200, r.text
-            data = r.json()["data"]
-            assert data["reused"] is True and data["set_id"] == seeded["set_id"]
-            assert data["task_ids"] == []
+        r = await c.post("/api/v1/study/sets/import", headers=_auth(token), files=SAMPLE_FILES, data=SAMPLE_FORM)
+        assert r.status_code == 403, r.text
+        assert r.json()["code"] == 4031
 
         assert len(await _sample_sets(c, token)) == 1
-    # 示例文件只入库一份（sha256 去重）
+    # 只有预置时入库的两份示例文件
     assert await _scalar(mysql_pool, "SELECT COUNT(*) FROM uploaded_files WHERE user_id = %s", (d["user"]["id"],)) == 2
 
 
@@ -103,6 +102,10 @@ async def test_legacy_unlinked_sample_set_is_claimed_not_duplicated(mysql_pool, 
     monkeypatch.setattr(demo_service, "seed_sample_set", seed_legacy)
     async with _client() as c:
         token = (await c.post("/api/v1/auth/demo-login")).json()["data"]["token"]
+        # V4.4 体验账号不能导入：模拟「旧体验账号已升级为正式账号」再导入示例
+        async with mysql_pool.acquire() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute("UPDATE users SET is_demo = 0, demo_expires_at = NULL WHERE openid LIKE 'demo_%%'")
         r = await c.post("/api/v1/study/sets/import", headers=_auth(token), files=SAMPLE_FILES, data=SAMPLE_FORM)
         assert r.status_code == 200, r.text
         data = r.json()["data"]

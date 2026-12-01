@@ -1,24 +1,50 @@
-/* V4.2「我的」：体验账号的「注册后可设置提醒和偏好」卡片（奶油黄，和体验横幅同一家族） */
-.pf-register {
-  margin-top: 24px;
-  background: var(--butter-50);
+/* 「我的」：头像（小圆角方块，不用大黑圆）、昵称单层细线框、体验账号说明卡（V4.4） */
+.pf-avatar {
+  flex-shrink: 0;
+  width: 112px;
+  height: 112px;
+  border-radius: 8Px;
+  overflow: hidden;
+  background: var(--surface-stone);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+}
+
+.pf-avatar-img {
+  width: 100%;
+  height: 100%;
+}
+
+.pf-avatar-letter {
+  font-size: 40px;
+  font-weight: 700;
+  color: var(--ink-700);
+}
+
+.pf-name-label {
+  display: block;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink-500);
+}
+
+.pf-demo {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
 }
 
-.pf-register-sub {
-  line-height: 1.6;
+.pf-demo-sub {
+  line-height: 1.65;
 }
 
-.pf-register-btn {
+.pf-demo-btn {
   margin-top: 12px;
 }
 
-/* 桌面双栏：右栏首张卡与左栏顶对齐（不叠加 margin-top） */
-@media (min-width: 1100px) {
-  .wb-grid.is-split > .wb-col > .pf-register:first-child {
-    margin-top: 0;
-  }
+.pf-logout {
+  margin-top: 8px;
 }

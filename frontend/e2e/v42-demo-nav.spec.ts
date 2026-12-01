@@ -1,9 +1,9 @@
 /**
  * V4.2（iPhone 内置浏览器实测反馈，mock 后端，见 fixtures/mockApi.ts）：
- * 1. 体验账号「我的」不显示工作台偏好 / 复习提醒，换成「注册后可设置提醒和偏好」+ 注册；正式账号只有邮件提醒，没有任何微信入口
+ * 1. 体验账号「我的」不显示工作台偏好 / 复习提醒（V4.4 起也不显示注册卡 / 退出体验）；正式账号只有邮件提醒，没有任何微信入口
  * 2. 导航：学习集 → 章节 → 交卷 → 复盘 → 再练一轮 → 复盘，系统返回 ≤2 次回到列表；面包屑回上级不叠历史、返回键不原地打转
  * 3. Tab 页最后一行内容在 Dock 上方（滚到底不被挡）
- * 4. 体验快结束横幅、体验结束页、体验账号原地升级（邮箱已有账号时先问、不合并）
+ * 4. 体验结束页、体验账号原地升级接口（V4.4 起体验界面不再有横幅 / 注册入口，升级页只能直接打开）
  * 设 V42_SHOTS=1 时把手机 390 / 桌面 1280 截图写到 docs/screenshots/v42/（PR 附图用）。
  */
 import { mkdirSync } from 'node:fs'
@@ -83,21 +83,20 @@ const SIZES = [
 ]
 
 for (const size of SIZES) {
-  test.describe(`V4.2 体验账号 · ${size.tag}`, () => {
+  test.describe(`V4.2/V4.4 体验账号 · ${size.tag}`, () => {
     test.use({ viewport: { width: size.width, height: size.height } })
 
-    test('体验账号「我的」：没有工作台偏好 / 复习提醒，换成「注册后可设置提醒和偏好」；点注册进升级模式', async ({ page, context }) => {
+    test('体验账号「我的」：没有偏好 / 提醒 / 注册卡 / 退出体验，只有中性说明卡', async ({ page, context }) => {
       await context.addInitScript(demoInitScript(20))
       const calls = await installMockApi(context, 'newUser', { demoUser: true })
       await page.goto('/#/pages/profile/index')
       const me = visiblePage(page)
-      await expect(me.getByText('注册后可设置提醒和偏好')).toBeVisible()
+      await expect(me.locator('.pf-demo')).toBeVisible()
       await expect(me.getByText('工作台偏好')).toHaveCount(0)
-      await expect(me.getByText('纯文章默认拆题颗粒度')).toHaveCount(0)
       await expect(me.getByText('每日复习邮件提醒')).toHaveCount(0)
       await expect(me.getByText(/微信/)).toHaveCount(0)
       await expect(me.locator('.nut-switch')).toHaveCount(0)
-      await expect(me.locator('.wb-btn', { hasText: '退出体验' })).toBeVisible()
+      await expect(me.getByText(/注册|退出体验|退出登录|小时后|自动清除/)).toHaveCount(0)
       expect(calls.filter((c) => c.startsWith('PUT') && c.includes('/preferences'))).toHaveLength(0)
       await noHorizontalOverflow(page)
       await shot(page, `demo-profile-${size.tag}`)
@@ -105,21 +104,12 @@ for (const size of SIZES) {
         await expectLastContentAboveDock(page)
         await shot(page, `demo-profile-bottom-${size.tag}`)
       }
-
-      await me.locator('.pf-register-btn').click()
-      await expect(page).toHaveURL(/pages\/login\/index\?mode=upgrade/)
-      const login = visiblePage(page)
-      await expect(login.locator('.login-title')).toHaveText('用邮箱注册')
-      await expect(login.locator('.btn-login')).toContainText('注册并保留学习集')
-      await shot(page, `upgrade-login-${size.tag}`)
     })
 
-    test('升级：验证码通过 → 原地变成正式账号，回首页，体验横幅消失、「我的」出现偏好与邮件提醒', async ({ page, context }) => {
+    test('升级接口仍可直接打开：验证码通过 → 原地变成正式账号，「我的」出现偏好与邮件提醒', async ({ page, context }) => {
       await context.addInitScript(demoInitScript(20))
       const calls = await installMockApi(context, 'newUser', { demoUser: true })
-      await page.goto('/#/pages/profile/index')
-      await visiblePage(page).locator('.zx-demo-btn').click()
-      await expect(page).toHaveURL(/pages\/login\/index\?mode=upgrade/)
+      await page.goto('/#/pages/login/index?mode=upgrade')
       await expect(visiblePage(page).locator('.login-title')).toHaveText('用邮箱注册')
       const login = visiblePage(page)
       await login.locator('.login-col input').first().fill('kid@qq.com')
@@ -129,40 +119,14 @@ for (const size of SIZES) {
       await login.locator('.btn-login').click()
       await expect(page).toHaveURL(/#\/pages\/index\/index/)
       expect(calls.filter((c) => c.startsWith('POST') && c.includes('/auth/demo/upgrade'))).toHaveLength(1)
-      expect(calls.filter((c) => c.includes('/auth/email/verify'))).toHaveLength(0)
       expect(await page.evaluate(() => localStorage.getItem('zx_token'))).toContain('jwt-e2e-upgraded')
       expect(await page.evaluate(() => localStorage.getItem('zx_demo_session'))).toBeNull()
-      await expect(visiblePage(page).locator('.zx-demo-banner')).toHaveCount(0)
-      await expect(visiblePage(page).getByText('学习方法指南：为什么用输出式背题法？')).toBeVisible()
-      await shot(page, `upgrade-done-home-${size.tag}`)
 
       await page.goto('/#/pages/profile/index')
       const me = visiblePage(page)
       await expect(me.getByText('工作台偏好')).toBeVisible()
       await expect(me.getByText('每日复习邮件提醒')).toBeVisible()
-      await expect(me.getByText('注册后可设置提醒和偏好')).toHaveCount(0)
-    })
-
-    test('升级时邮箱已有账号：先问，不合并；选「留在体验账号」保持体验、回到原页', async ({ page, context }) => {
-      await context.addInitScript(demoInitScript(20))
-      await installMockApi(context, 'newUser', { demoUser: true, upgrade: 'existing_account' })
-      await page.goto('/#/pages/profile/index')
-      await visiblePage(page).locator('.pf-register-btn').click()
-      await expect(page).toHaveURL(/pages\/login\/index\?mode=upgrade/)
-      await expect(visiblePage(page).locator('.login-title')).toHaveText('用邮箱注册')
-      const login = visiblePage(page)
-      await login.locator('.login-col input').first().fill('a@x.com')
-      await login.locator('.agree-hit').click()
-      await login.locator('.btn-code').click()
-      await login.locator('.login-col input').nth(1).fill('123456')
-      await login.locator('.btn-login').click()
-      await expect(page.getByText('这个邮箱已经有账号了')).toBeVisible()
-      await expect(page.getByText(/不会合并过去/)).toBeVisible()
-      await shot(page, `upgrade-existing-ask-${size.tag}`)
-      await page.locator('.taro-model__cancel').click()
-      await expect(page).toHaveURL(/pages\/profile\/index/)
-      expect(await page.evaluate(() => localStorage.getItem('zx_token'))).toContain('jwt-e2e-demo')
-      await expect(visiblePage(page).getByText('注册后可设置提醒和偏好')).toBeVisible()
+      await expect(me.locator('.pf-demo')).toHaveCount(0)
     })
 
     test('升级时邮箱已有账号：选「去已有账号」→ 换成已有账号登录', async ({ page, context }) => {
@@ -176,45 +140,40 @@ for (const size of SIZES) {
       await login.locator('.btn-code').click()
       await login.locator('.login-col input').nth(1).fill('123456')
       await login.locator('.btn-login').click()
+      await expect(page.getByText('这个邮箱已经有账号了')).toBeVisible()
       await page.locator('.taro-model__confirm').click()
       await expect(page).toHaveURL(/#\/pages\/index\/index/)
       expect(await page.evaluate(() => localStorage.getItem('zx_token'))).toContain('jwt-e2e-owner')
       expect(await page.evaluate(() => localStorage.getItem('zx_demo_session'))).toBeNull()
     })
 
-    test('体验剩余不到 2 小时：横幅温和提醒「体验快结束了」', async ({ page, context }) => {
+    test('体验剩余不到 2 小时：也不显示任何横幅 / 倒计时', async ({ page, context }) => {
       await context.addInitScript(demoInitScript(1.5))
       await installMockApi(context, 'newUser', { demoUser: true })
       await page.goto('/#/pages/index/index')
-      const banner = visiblePage(page).locator('.zx-demo-banner')
-      await expect(banner).toHaveClass(/is-ending/)
-      await expect(banner.locator('.zx-demo-title')).toHaveText('体验快结束了')
-      await expect(banner).toContainText('还剩不到 2 小时')
-      await shot(page, `demo-ending-soon-${size.tag}`)
+      const home = visiblePage(page)
+      await expect(home.getByText('学习方法指南：为什么用输出式背题法？').first()).toBeVisible()
+      await expect(page.locator('.zx-demo-banner')).toHaveCount(0)
+      await expect(home.getByText(/体验快结束|还剩|小时后|注册|用邮箱/)).toHaveCount(0)
     })
 
-    test('体验账号已结束（401/4015）→「体验结束了」页；再体验一次 / 用邮箱注册', async ({ page, context }) => {
+    test('体验账号已结束（401/4015）→「体验已结束」页：没有注册引导；再体验一次', async ({ page, context }) => {
       await context.addInitScript(demoInitScript(20))
       let state: MockState | undefined
       await installMockApi(context, 'newUser', { demoUser: true, demoExpired: true, onState: (s) => (state = s) })
       await page.goto('/#/pages/index/index')
       await expect(page).toHaveURL(/pages\/demo-ended\/index/)
       const ended = visiblePage(page)
-      await expect(ended.getByText('体验时间到了')).toBeVisible()
-      await expect(ended.getByText('学习集一直留着，不会被清空')).toBeVisible()
+      await expect(ended.getByText('这次体验已结束')).toBeVisible()
+      await expect(ended.getByText(/注册|邮箱|小时/)).toHaveCount(0)
       expect(await page.evaluate(() => localStorage.getItem('zx_token'))).toBeNull()
       await noHorizontalOverflow(page)
       await shot(page, `demo-ended-${size.tag}`)
 
-      await ended.locator('.de-primary').click()
-      await expect(page).toHaveURL(/pages\/login\/index/)
-      await expect(visiblePage(page).locator('.login-title')).toHaveText('邮箱登录')
-
-      await page.goto('/#/pages/demo-ended/index')
       expect(state!.demoExpired).toBe(true)
-      await visiblePage(page).getByText('再体验一次').click()
+      await ended.getByText('再体验一次').click()
       await expect(page).toHaveURL(/#\/pages\/index\/index/)
-      await expect(visiblePage(page).locator('.zx-demo-banner')).toBeVisible()
+      await expect(page.locator('.zx-demo-banner')).toHaveCount(0)
     })
   })
 
@@ -232,7 +191,7 @@ for (const size of SIZES) {
       await expect(me.getByText('纯文章默认拆题颗粒度')).toBeVisible()
       await expect(me.getByText('每日复习邮件提醒')).toBeVisible()
       await expect(me.getByText(/微信/)).toHaveCount(0)
-      await expect(me.getByText('注册后可设置提醒和偏好')).toHaveCount(0)
+      await expect(me.locator('.pf-demo')).toHaveCount(0)
       await shot(page, `email-profile-${size.tag}`)
       if (size.tag !== 'mobile') return
       for (const [label, name] of [['我的', 'profile'], ['今日', 'index'], ['学习集', 'sets']] as const) {

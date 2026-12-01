@@ -177,5 +177,9 @@ async def daily_llm_limit_for(user_id: int, default_limit: int) -> int:
 
 
 async def ensure_not_demo(user_id: int, action: str) -> None:
+    """V4.4：体验账号是公开演示用的，只能做题 / 批改 / 复习，不能往站点里放东西或删东西。
+
+    统一 403 + 4031（DEMO_LOCKED）；文案里不出现任何注册 / 登录引导（体验界面不做转化提示）。
+    """
     if await demo_repository.is_demo_user(user_id):
-        raise AuthorizationError(f"体验账号不能{action}，用邮箱登录后就可以了")
+        raise AuthorizationError(f"体验账号不能{action}", AuthorizationError.DEMO_LOCKED)

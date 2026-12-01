@@ -68,6 +68,8 @@ export interface MockState {
   demoUser?: boolean
   /** V4.2：体验账号已结束 → 除登录类接口外一律 401/4015 */
   demoExpired?: boolean
+  /** V4.4：体验账号被 403 拦下的导入 / 删除次数 */
+  demoForbidden?: number
   /** V4.3 异步批改：交卷后多久（ms）批完；gradeFail=true 时批改失败，直到 /retry */
   gradeMs?: number
   gradeFail?: boolean
@@ -186,6 +188,11 @@ export function respond(profile: MockProfile, method: string, url: string, body:
       user: { id: 77, nickname: '体验访客', avatar_url: '', total_xp: 0, streak_days: 0 },
       demo: { expires_at: new Date(Date.now() + 24 * 3600 * 1000).toISOString(), ttl_hours: 24, llm_daily_limit: 20 },
     })
+  }
+  // V4.4：体验账号不能导入 / 删除（与后端一致：403 + 4031）
+  if (state.demoUser && (route === '/study/sets/import' || (method === 'DELETE' && route.startsWith('/study/sets/')))) {
+    state.demoForbidden = (state.demoForbidden || 0) + 1
+    return json(403, 4031, '体验账号不能导入资料')
   }
   if (route === '/study/sets/set_book') return ok(bookDetail(state))
   if (route === '/study/sets/set_book/progress') return ok(bookProgress(state))

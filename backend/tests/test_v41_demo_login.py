@@ -220,14 +220,10 @@ async def test_purge_removes_only_expired_demo_users_and_files(mysql_pool, demo_
     async with _client() as c:
         old = (await c.post("/api/v1/auth/demo-login")).json()["data"]
         fresh = (await c.post("/api/v1/auth/demo-login")).json()["data"]
-        # 过期账号上传过一个文件
-        r = await c.post(
-            "/api/v1/study/sets/import",
-            headers=_auth(old["token"]),
-            files={"material": ("n.md", "# 标题\n\n" + "水会蒸发。" * 20, "text/markdown")},
-            data={"mode": "extract", "extract": "none"},
-        )
-        assert r.status_code == 200, r.text
+    # 过期账号名下有一个上传文件（V4.4 起体验账号不能走导入接口，这里直接入库模拟预置 / 旧数据）
+    from app.services import study_service
+
+    await study_service._ingest_file(old["user"]["id"], "n.md", ("# 标题\n\n" + "水会蒸发。" * 20).encode())
     path = await _scalar(mysql_pool, "SELECT storage_path FROM uploaded_files WHERE user_id = %s", (old["user"]["id"],))
     assert path and Path(path).exists()
 

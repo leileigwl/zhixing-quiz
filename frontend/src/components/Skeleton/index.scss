@@ -1,7 +1,7 @@
 /* V4.2 骨架屏（750 设计稿 px）：颜色取画布灰阶，只做透明度呼吸 */
 .zx-skel {
   display: block;
-  border-radius: 12px;
+  border-radius: 4Px;
   background: var(--surface-soft, #efeff3);
   animation: zx-skel-breathe 1.2s ease-in-out infinite;
 }
@@ -9,8 +9,8 @@
 .zx-skel-sm { height: 24px; margin-top: 14px; }
 .zx-skel-md { height: 30px; margin-top: 10px; }
 .zx-skel-lg { height: 36px; margin-top: 18px; }
-.zx-skel-title { height: 44px; margin: 6px 0 5px; border-radius: 16px; }
-.zx-skel-big { height: 76px; border-radius: 18px; }
+.zx-skel-title { height: 44px; margin: 6px 0 5px; border-radius: 4Px; }
+.zx-skel-big { height: 76px; border-radius: 6Px; }
 
 .zx-skel-card > .zx-skel:first-child { margin-top: 0; }
 
@@ -20,7 +20,7 @@
 .zx-skel-dot {
   width: 44px;
   height: 44px;
-  border-radius: 50%;
+  border-radius: 5Px;
   flex-shrink: 0;
 }
 
@@ -36,7 +36,7 @@
 .zx-skel-back {
   width: 64px;
   height: 64px;
-  border-radius: 50%;
+  border-radius: 7Px;
   flex-shrink: 0;
 }
 
@@ -46,7 +46,7 @@
 
 .zx-skel-btn {
   height: 88px;
-  border-radius: 999px;
+  border-radius: 3Px;
   margin-bottom: 12px;
 }
 

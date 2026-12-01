@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Text, View } from '@tarojs/components'
 import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
-import { waitForLogin } from '../../services/api'
+import { isDemoAccount, waitForLogin } from '../../services/api'
 import {
   deleteSet,
   extractChapter,
@@ -150,6 +150,8 @@ export default function SetDetailPage() {
   }
 
   const chapters = data?.chapters || []
+  // V4.4：体验账号不显示删除（后端同样 403）
+  const demo = isDemoAccount()
   const firstReady = chapters.find((c) => c.extract_status === 'ready')
   const pickableCount = chapters.filter((c) => canPick(c.extract_status)).length
 
@@ -272,8 +274,8 @@ export default function SetDetailPage() {
         </View>
       ) : null}
 
-      {data && !picking ? (
-        <View className='wb-btn is-danger is-small' onClick={() => void onDelete()}>
+      {data && !picking && !demo ? (
+        <View className='wb-btn is-danger is-small sd-delete' onClick={() => void onDelete()}>
           <Text>删除学习集</Text>
         </View>
       ) : null}

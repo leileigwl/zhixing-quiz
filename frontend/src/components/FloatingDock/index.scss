@@ -13,7 +13,7 @@
   width: 100%;
   max-width: 680px;
   height: 116px;
-  border-radius: 999px;
+  border-radius: 14Px;
   background: #18191e;
   padding: 0 24px;
   display: flex;
@@ -26,7 +26,7 @@
 .zx-dock-tab {
   width: 82px;
   height: 82px;
-  border-radius: 50%;
+  border-radius: 10Px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -41,7 +41,7 @@
 .zx-dock-indicator {
   position: absolute;
   inset: 0;
-  border-radius: 50%;
+  border-radius: 10Px;
   background: #ffffff;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
   z-index: 0;

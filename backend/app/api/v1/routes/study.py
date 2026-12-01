@@ -21,7 +21,7 @@ from app.models.study import (
     ReviewSettleRequest,
     StartRoundRequest,
 )
-from app.services import study_service
+from app.services import demo_service, study_service
 
 router = APIRouter(prefix="/study", tags=["study"])
 
@@ -58,6 +58,8 @@ async def import_set(
     extract: str = Form("first"),
     user_id: int = Depends(get_current_user),
 ):
+    # V4.4：体验账号是公开演示用的，不提供导入 / 上传（前端入口也已隐藏）
+    await demo_service.ensure_not_demo(user_id, "导入资料")
     await check_rate_limit_async(f"study:import:{user_id}", 10, 60, "导入过于频繁，请稍后再试")
     from app.core.exceptions import InvalidUploadError
 
@@ -114,6 +116,8 @@ async def get_set_progress(set_id: str, user_id: int = Depends(get_current_user)
 
 @router.delete("/sets/{set_id}", response_model=ApiResponse)
 async def delete_set(set_id: str, user_id: int = Depends(get_current_user)):
+    # V4.4：体验账号不能删除学习集（示例数据要留给演示完整流程）
+    await demo_service.ensure_not_demo(user_id, "删除学习集")
     await study_service.delete_set(user_id, set_id)
     return _ok()
 

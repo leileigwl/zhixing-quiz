@@ -14,7 +14,7 @@
 /* 挖空的高亮框：超大外阴影把四周压暗，白色描边标出目标 */
 .cm-hole {
   position: fixed;
-  border-radius: 18Px;
+  border-radius: 10Px;
   box-shadow: 0 0 0 3Px #fff, 0 0 0 9999Px rgba(24, 25, 30, 0.62);
   transition: top 200ms ease-out, left 200ms ease-out, width 200ms ease-out, height 200ms ease-out;
   pointer-events: none;
@@ -25,7 +25,7 @@
   box-sizing: border-box;
   background: #fff;
   color: var(--ink-900);
-  border-radius: 20Px;
+  border-radius: 10Px;
   padding: 16Px 18Px 16Px;
   box-shadow: 0 16Px 40Px rgba(20, 21, 26, 0.22);
   display: flex;
@@ -79,7 +79,7 @@
   min-height: 44Px;
   min-width: 96Px;
   padding: 0 20Px;
-  border-radius: 999Px;
+  border-radius: 7Px;
   background: var(--ink-900);
   color: #fff;
   font-size: 15Px;

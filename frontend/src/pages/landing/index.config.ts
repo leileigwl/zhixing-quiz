@@ -1,3 +1,3 @@
 export default definePageConfig({
-  navigationBarTitleText: '知行快刷 · AI 出题 × 遗忘曲线复习',
+  navigationBarTitleText: '知行快刷 · 闭卷作答 × AI 批改 × 间隔复习',
 })

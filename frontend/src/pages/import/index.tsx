@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { Text, Textarea, View, Input } from '@tarojs/components'
 import Taro from '@tarojs/taro'
+import { isDemoAccount } from '../../services/api'
 import { importSet, pollStudyTask } from '../../services/study/studyApi'
 import { replaceTo, studyUrl } from '../../services/study/routes'
 import { GRANULARITY_LABEL } from '../../services/study/reviewModel'
@@ -44,7 +45,33 @@ interface FileError {
  * 导入：1 份资料（文章 / 书）或 资料 + 配套答案 2 份 → 颗粒度与要求 → 后台切目录并拆题。
  * V4.1：顶部流程图、首次进入的分步引导（可跳过 / 重看）、文件类型与大小提示、一键示例资料、友好报错。
  */
+/**
+ * V4.4：体验账号不提供导入（侧栏 / 今日 / 学习集的入口都已隐藏，后端也 403）。
+ * 直接打开导入页链接时，不渲染上传表单，直接回到学习集。
+ */
+export function DemoImportBlocked() {
+  useEffect(() => {
+    void Promise.resolve(Taro.switchTab({ url: studyUrl.sets() })).catch(() => undefined)
+  }, [])
+  return (
+    <View className='zx-rpage wb-page im-demo-blocked'>
+      <View className='wb-card'>
+        <Text className='wb-item-title'>示例学习集已经准备好了</Text>
+        <Text className='wb-item-meta'>体验账号直接用示例资料做题、交卷批改和复习。</Text>
+        <View className='wb-btn is-small' style={{ marginTop: '16px' }} onClick={() => void Taro.switchTab({ url: studyUrl.sets() })}>
+          <Text>去学习集</Text>
+        </View>
+      </View>
+    </View>
+  )
+}
+
 export default function ImportPage() {
+  if (isDemoAccount()) return <DemoImportBlocked />
+  return <ImportForm />
+}
+
+function ImportForm() {
   const rootRef = usePageEnter<HTMLDivElement>()
   const [material, setMaterial] = useState<File | null>(null)
   const [answer, setAnswer] = useState<File | null>(null)

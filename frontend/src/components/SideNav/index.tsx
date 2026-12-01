@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { DOCK_TABS, DockGlyph, type DockTabKey } from '../FloatingDock'
-import { getCachedUser, getLoginEmail } from '../../services/api'
+import { getCachedUser, getLoginEmail, isDemoAccount } from '../../services/api'
 import { formatNavDueCount, getNavDueCount, subscribeNavDueCount } from './navBadge'
 import './index.scss'
 
@@ -67,9 +67,11 @@ export default function SideNav({ activeKey }: SideNavProps) {
         )
       })}
 
-      <View className='zx-sn-cta' onClick={startImport}>
-        <Text>+ 导入资料</Text>
-      </View>
+      {isDemoAccount() ? null : (
+        <View className='zx-sn-cta' onClick={startImport}>
+          <Text>+ 导入资料</Text>
+        </View>
+      )}
 
       <View className='zx-sn-foot'>
         <View className='zx-sn-user' onClick={() => goToNavTab('profile', activeKey)} aria-label='我的账号'>

@@ -22,9 +22,9 @@ import { GRANULARITY_LABEL } from '../../services/study/reviewModel'
 import type { Granularity, ReviewSummary } from '../../services/study/types'
 import ResponsiveNav from '../../components/ResponsiveNav'
 import IcpFooter from '../../components/IcpFooter'
-import DemoBanner, { goUpgrade } from '../../components/DemoBanner'
 import LineIcon from '../../components/LineIcon'
 import { profileSections } from '../../services/study/profileSections'
+import { studyUrl } from '../../services/study/routes'
 import { usePageEnter } from '../../components/motion'
 import { optimistic } from '../../services/study/optimistic'
 import './index.scss'
@@ -130,11 +130,7 @@ export default function ProfilePage() {
   }
 
   const onLogout = async () => {
-    const res = await Taro.showModal(
-      isDemo
-        ? { title: '退出体验', content: '退出后这个体验账号就回不来了，里面的学习集也会清除。想留着就先用邮箱注册。', confirmText: '退出' }
-        : { title: '退出登录', content: '退出后需要重新用邮箱验证码登录。', confirmText: '退出' },
-    )
+    const res = await Taro.showModal({ title: '退出登录', content: '退出后需要重新用邮箱验证码登录。', confirmText: '退出' })
     if (res.confirm) logout()
   }
 
@@ -149,23 +145,24 @@ export default function ProfilePage() {
         </View>
       </View>
 
-      <DemoBanner />
-
       <View className='wb-grid is-split'>
         <View className='wb-col'>
           <View className='wb-card'>
             <View className='wb-row'>
-              <View className='zx-press' onClick={() => fileRef.current?.click()} aria-label='更换头像'>
+              <View
+                className={`pf-avatar ${isDemo ? '' : 'zx-press'}`}
+                onClick={() => (isDemo ? undefined : fileRef.current?.click())}
+                aria-label={isDemo ? '头像' : '更换头像'}
+              >
                 {profile?.avatar_url ? (
-                  <Image src={profile.avatar_url} mode='aspectFill' style={{ width: '64px', height: '64px', borderRadius: '50%' }} />
+                  <Image className='pf-avatar-img' src={profile.avatar_url} mode='aspectFill' />
                 ) : (
-                  <View className='wb-chip is-brand' style={{ width: '64px', height: '64px', borderRadius: '50%', justifyContent: 'center', fontSize: '24px' }}>
-                    <Text>{name[0]}</Text>
-                  </View>
+                  <Text className='pf-avatar-letter'>{name[0]}</Text>
                 )}
               </View>
               <View className='wb-col'>
-                <Input className='wb-input' value={nickname} maxlength={20} placeholder='昵称' onInput={(e) => setNickname(e.detail.value)} onBlur={() => void saveNickname()} />
+                <Text className='pf-name-label'>昵称</Text>
+                <Input className='wb-input pf-name-input' value={nickname} maxlength={20} placeholder='昵称' onInput={(e) => setNickname(e.detail.value)} onBlur={() => void saveNickname()} />
                 {email ? <Text className='wb-item-meta'>{email}</Text> : null}
               </View>
             </View>
@@ -197,12 +194,12 @@ export default function ProfilePage() {
         </View>
 
         <View className='wb-col'>
-          {sections.registerCard ? (
-            <View className='wb-card pf-register' role='region' aria-label='注册后可设置提醒和偏好'>
-              <Text className='wb-item-title'>注册后可设置提醒和偏好</Text>
-              <Text className='wb-item-meta pf-register-sub'>体验账号没有邮箱，提醒发不出去。用邮箱注册后，体验时的学习集也会一起留下。</Text>
-              <View className='wb-btn is-light is-small pf-register-btn' onClick={goUpgrade}>
-                <Text>用邮箱注册</Text>
+          {sections.demoCard ? (
+            <View className='wb-card pf-demo' role='region' aria-label='体验账号'>
+              <Text className='wb-item-title'>体验账号</Text>
+              <Text className='wb-item-meta pf-demo-sub'>示例学习集可以随意练：读讲义、闭卷作答、交卷看 AI 按采分点批改，答错的题会进重错池按间隔复习。</Text>
+              <View className='wb-btn is-small pf-demo-btn' onClick={() => void Taro.switchTab({ url: studyUrl.sets() })}>
+                <Text>去学习集</Text>
               </View>
             </View>
           ) : null}
@@ -243,9 +240,9 @@ export default function ProfilePage() {
             </>
           ) : null}
 
-          {process.env.TARO_ENV === 'h5' ? (
-            <View className='wb-btn is-ghost is-block' onClick={() => void onLogout()}>
-              <Text>{isDemo ? '退出体验' : '退出登录'}</Text>
+          {process.env.TARO_ENV === 'h5' && sections.logout ? (
+            <View className='wb-btn is-ghost is-block pf-logout' onClick={() => void onLogout()}>
+              <Text>退出登录</Text>
             </View>
           ) : null}
         </View>
