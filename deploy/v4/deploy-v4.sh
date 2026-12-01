@@ -36,6 +36,7 @@ V4_BACKUP_RETENTION_DAYS="${V4_BACKUP_RETENTION_DAYS:-14}"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ENV_FILE="$V4_HOME/backend.env"
 LLM_FILE="$V4_HOME/llm-secrets.env"
+ARK_FILE="$V4_HOME/ark-key.env"  # V4.3 可选：LLM_PRIMARY_API_KEY（compose 里 required: false）
 NGINX_SITE="/etc/nginx/sites-available/zhixing-v4.conf"
 export V4_HOME V4_API_PORT
 COMPOSE=(docker compose -f "$REPO_DIR/deploy/v4/docker-compose.v4.yml" -p zhixing-v4)
@@ -63,7 +64,8 @@ cmd_preflight() {
     grep -q "^$k=" "$LLM_FILE" || die "llm-secrets.env 缺少 $k"
   done
   grep -Eq '^LLM_PRIMARY_API_KEY=.+' "$ENV_FILE" && die "LLM_PRIMARY_API_KEY 只能放在 llm-secrets.env，不要写进 backend.env"
-  if grep -Eq '^LLM_PRIMARY_API_KEY=.+' "$LLM_FILE"; then log "主模型 key 已配置（LLM_PRIMARY_*）"; else log "未配置 LLM_PRIMARY_API_KEY：只用 LLM_*（备用模型）"; fi
+  grep -Eq '^LLM_PRIMARY_API_KEY=.+' "$LLM_FILE" && die "LLM_PRIMARY_API_KEY 请放在 $ARK_FILE，不要写进 llm-secrets.env"
+  if [[ -f "$ARK_FILE" ]]; then [[ "$(stat -c %a "$ARK_FILE")" == "600" ]] || log "警告：$ARK_FILE 权限不是 600"; log "检测到 $ARK_FILE：主模型 Ark（LLM_PRIMARY_*）+ 备用 LLM_*"; else log "无 $ARK_FILE：只用 LLM_*（备用模型）"; fi
   docker network inspect "$V3_NETWORK" >/dev/null 2>&1 || die "找不到 V3 网络 $V3_NETWORK"
   docker inspect -f '{{.State.Running}}' "$V3_MYSQL" 2>/dev/null | grep -q true || die "$V3_MYSQL 未运行"
   local avail; avail="$(available_mb)"
