@@ -62,6 +62,8 @@ cmd_preflight() {
   for k in LLM_API_KEY LLM_BASE_URL LLM_MODEL; do
     grep -q "^$k=" "$LLM_FILE" || die "llm-secrets.env 缺少 $k"
   done
+  grep -Eq '^LLM_PRIMARY_API_KEY=.+' "$ENV_FILE" && die "LLM_PRIMARY_API_KEY 只能放在 llm-secrets.env，不要写进 backend.env"
+  if grep -Eq '^LLM_PRIMARY_API_KEY=.+' "$LLM_FILE"; then log "主模型 key 已配置（LLM_PRIMARY_*）"; else log "未配置 LLM_PRIMARY_API_KEY：只用 LLM_*（备用模型）"; fi
   docker network inspect "$V3_NETWORK" >/dev/null 2>&1 || die "找不到 V3 网络 $V3_NETWORK"
   docker inspect -f '{{.State.Running}}' "$V3_MYSQL" 2>/dev/null | grep -q true || die "$V3_MYSQL 未运行"
   local avail; avail="$(available_mb)"

@@ -1,7 +1,7 @@
 """知行快刷（ZhiXing Quiz）后端配置与生产安全校验"""
 
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, Optional
 
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings
@@ -77,11 +77,22 @@ class Settings(BaseSettings):
     llm_fallback_api_key: str = ""
     llm_fallback_base_url: str = ""
     llm_fallback_model: str = ""
+    # V4.3 跨厂商主备：LLM_PRIMARY_* 配齐（含 key）时作为主模型，上面的 LLM_* 自动退为备用；
+    # 缺 key 时只用 LLM_*（部署可先于 key 到位）。extra_body 按厂商各自配置，互不串用。
+    llm_primary_api_key: str = ""
+    llm_primary_base_url: str = ""
+    llm_primary_model: str = ""
+    llm_primary_extra_body: str = ""
+    # LLM_FALLBACK_* 的 extra_body；不设时沿用 LLM_EXTRA_BODY（兼容 V4.1 行为）
+    llm_fallback_extra_body: Optional[str] = None
     llm_max_concurrency: int = 8
     llm_timeout_seconds: float = 120.0
     llm_daily_call_limit_per_user: int = 300
     # V4.1 批改护栏：被标记（作答含注入 / 判分缺证据）时再用同一模型链做一次「逐字摘证据」复核（多一次调用，默认关）
     llm_grade_verifier_enabled: bool = False
+    # V4.3 异步批改：一轮内并发批改的题数；每个用户同时在批改的轮数上限
+    grade_question_concurrency: int = 3
+    grade_user_concurrency: int = 2
     deepseek_api_key: str = ""
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-chat"
@@ -118,6 +129,7 @@ class Settings(BaseSettings):
     arq_bulk_queue_name: str = "arq:queue:bulk"
     arq_embedded_bulk_worker: bool = True  # 默认在主 worker 进程内再起一个只消费 bulk 队列的 Worker
     arq_bulk_max_jobs: int = 4
+    arq_max_jobs: int = 10  # 高优先级队列（交卷批改 / 单章拆题）并发；任务几乎都在等 LLM 的 IO
     job_max_attempts: int = 3
     job_backoff_base_seconds: float = 2.0
     job_backoff_max_seconds: float = 120.0

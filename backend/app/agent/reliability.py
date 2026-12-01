@@ -199,9 +199,11 @@ class ResilientStudyLLM:
         max_concurrency: int | None = None,
         breaker_factory: Callable[[int], CircuitBreaker] | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        names: Sequence[str] | None = None,
     ):
         self.primary = primary
         self.models = [primary, *fallbacks]
+        self.names = list(names) if names else [f"llm-{i}" for i in range(len(self.models))]
         self.max_attempts = max_attempts
         self.base_delay = base_delay
         self.sleep = sleep
@@ -227,14 +229,22 @@ class ResilientStudyLLM:
     async def _complete(self, system: str, user: str) -> str:
         last: Exception | None = None
         for idx in range(len(self.models)):
+            name = self.names[idx] if idx < len(self.names) else f"llm-{idx}"
+            started = time.monotonic()
             try:
                 result = await self._call_one(idx, system, user)
                 if idx > 0:
-                    logger.warning("llm_fallback_used", index=idx)
+                    logger.warning("llm_fallback_used", index=idx, model=name)
+                logger.info("llm_served", model=name, index=idx, ms=int((time.monotonic() - started) * 1000))
                 return result
             except Exception as e:
                 last = e
-                if not (is_retryable(e) or isinstance(e, CircuitOpenError)):
+                # 跨厂商降级：可重试错误 / 熔断打开 → 换下一家；主厂商明确的 HTTP 失败（key 失效 401、
+                # 模型下线 404 等，LLMCallError retryable=False）同样换下一家；其余（编程错误）直接抛
+                has_next = idx + 1 < len(self.models)
+                if not (is_retryable(e) or isinstance(e, CircuitOpenError) or (has_next and isinstance(e, LLMCallError))):
                     raise
+                if has_next:
+                    logger.warning("llm_provider_failed", model=name, index=idx, error=type(e).__name__)
         assert last is not None
         raise last

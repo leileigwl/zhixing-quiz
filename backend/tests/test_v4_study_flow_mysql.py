@@ -191,9 +191,11 @@ async def test_paired_import_full_loop(mysql_pool):
 
         r = await c.post(f"/api/v1/study/rounds/{rd['round_id']}/submit", headers=_headers(),
                          json={"answers": {uid: "我不知道"}})
-        assert r.json()["data"]["status"] == "grading"
+        # V4.3 异步交卷：202 + queued；重复提交幂等，返回同一个任务
+        assert r.status_code == 202 and r.json()["data"]["status"] == "queued"
+        assert r.json()["data"]["job_id"] and r.json()["data"]["round_id"] == rd["round_id"]
         dup = await c.post(f"/api/v1/study/rounds/{rd['round_id']}/submit", headers=_headers(), json={})
-        assert dup.status_code == 400
+        assert dup.status_code == 202 and dup.json()["data"]["job_id"] == r.json()["data"]["job_id"]
         await _drain()
 
         report = (await c.get(f"/api/v1/study/rounds/{rd['round_id']}/report", headers=_headers())).json()["data"]
