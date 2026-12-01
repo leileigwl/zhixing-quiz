@@ -553,3 +553,75 @@
   }
 }
 /* #endif */
+
+/* V4.3 异步批改：复盘页「批改中」状态 + 今日 / 学习集的「批改完成」提示 */
+.wb-grading {
+  gap: 8px;
+}
+.wb-grading-text {
+  display: block;
+  margin-top: 8px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.wb-grading-bar {
+  position: relative;
+  height: 6px;
+  margin: 14px 0 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(24, 25, 30, 0.12);
+}
+.wb-grading-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ink-900);
+  opacity: 0.8;
+  transition: width 0.6s ease;
+}
+.wb-grading.is-failed .wb-grading-text {
+  opacity: 0.95;
+}
+.wb-grade-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  color: var(--ok);
+  font-size: 14px;
+  line-height: 1.4;
+  &.is-busy {
+    background: var(--sky-50);
+    border-color: transparent;
+    color: var(--sky-700);
+  }
+  &.is-failed {
+    background: var(--warn-bg);
+    border-color: var(--warn-border);
+    color: var(--warn-red);
+  }
+  .wb-grade-notice-dot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .wb-grade-notice-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .wb-grade-notice-go {
+    flex: none;
+    font-weight: 600;
+  }
+}

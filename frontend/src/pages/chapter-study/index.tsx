@@ -5,7 +5,6 @@ import { waitForLogin } from '../../services/api'
 import {
   getChapter,
   listRounds,
-  pollStudyTask,
   saveDraft,
   startRound,
   submitRound,
@@ -13,15 +12,15 @@ import {
 } from '../../services/study/studyApi'
 import {
   answeredCount,
-  clearLocalDraft,
   createDraftSyncer,
   mergeDrafts,
   readLocalDraft,
   type DraftSyncer,
 } from '../../services/study/draftStore'
 import { taroStorage } from '../../services/study/taroStorage'
+import { addPending } from '../../services/study/gradingWatch'
 import { usePageParam, replaceTo, studyUrl } from '../../services/study/routes'
-import { formatScore, progressText } from '../../services/study/reviewModel'
+import { formatScore } from '../../services/study/reviewModel'
 import type { RoundMode, RoundView, StudyChapter } from '../../services/study/types'
 import MarkdownView from '../../components/workbench/MarkdownView'
 import IcpFooter from '../../components/IcpFooter'
@@ -82,8 +81,10 @@ export default function ChapterStudyPage() {
     try {
       const view = await startRound(chapterId, requested)
       if (view.status === 'grading') {
+        // V4.3：上一轮还在批改 → 直接去复盘页看进度（不在这里干等）
         setBusy('')
-        return void waitGrading(view.round_id)
+        replaceTo(studyUrl.report(view.round_id))
+        return
       }
       const uids = view.questions.map((q) => q.question_uid)
       const merged = mergeDrafts(view.draft, readLocalDraft(taroStorage, view.round_id), uids)
@@ -101,29 +102,6 @@ export default function ChapterStudyPage() {
     } catch (err) {
       Taro.showToast({ title: (err as Error).message || '无法开始', icon: 'none' })
     } finally {
-      setBusy('')
-    }
-  }
-
-  async function waitGrading(roundId: string, taskId?: string) {
-    setBusy('AI 正在按采分点批改…')
-    try {
-      if (taskId) {
-        await pollStudyTask(taskId, { onProgress: (t) => setBusy(progressText(t.progress_done, t.progress_total, t.stage_message)) })
-      } else {
-        // 恢复中的批改：轮询轮次状态
-        for (let i = 0; i < 200; i += 1) {
-          const history = await listRounds(chapterId)
-          const r = history.find((x) => x.round_id === roundId)
-          if (r?.status === 'completed') break
-          if (r?.status === 'failed') throw new Error('批改失败，请稍后重试')
-          await new Promise((resolve) => setTimeout(resolve, 1500))
-        }
-      }
-      clearLocalDraft(taroStorage, roundId)
-      replaceTo(studyUrl.report(roundId))
-    } catch (err) {
-      Taro.showModal({ title: '批改未完成', content: (err as Error).message, showCancel: false })
       setBusy('')
     }
   }
@@ -159,9 +137,11 @@ export default function ChapterStudyPage() {
     setBusy('提交中…')
     try {
       await syncer.current?.flush()
-      const { task_id } = await submitRound(round.round_id, answers)
+      // V4.3 异步批改：后端立即返回 queued，批改在后台跑；直接进复盘页看「批改中」，用户可以随时离开
+      await submitRound(round.round_id, answers)
       syncer.current?.dispose()
-      await waitGrading(round.round_id, task_id)
+      addPending(taroStorage, round.round_id, chapter?.title || '')
+      replaceTo(studyUrl.report(round.round_id))
     } catch (err) {
       Taro.showToast({ title: (err as Error).message || '交卷失败', icon: 'none' })
       setBusy('')

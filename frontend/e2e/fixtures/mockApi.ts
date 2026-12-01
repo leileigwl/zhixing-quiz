@@ -68,6 +68,11 @@ export interface MockState {
   demoUser?: boolean
   /** V4.2：体验账号已结束 → 除登录类接口外一律 401/4015 */
   demoExpired?: boolean
+  /** V4.3 异步批改：交卷后多久（ms）批完；gradeFail=true 时批改失败，直到 /retry */
+  gradeMs?: number
+  gradeFail?: boolean
+  submittedAt?: number
+  retried?: number
   /** V4.2：/auth/demo/upgrade 的结果 */
   upgrade?: 'upgraded' | 'existing_account'
   /** V4.2：正式账号有没有邮箱（决定能否开邮件提醒） */
@@ -275,7 +280,28 @@ export function respond(profile: MockProfile, method: string, url: string, body:
   if (route === '/study/rounds/rd1/draft') return ok({ round_id: 'rd1', saved: 1 })
   if (route === '/study/rounds/rd1/submit') {
     state.submitted = true
-    return ok({ round_id: 'rd1', task_id: 'task1', status: 'grading' })
+    state.submittedAt = Date.now()
+    return { ...ok({ round_id: 'rd1', task_id: 'task1', job_id: 'job_rd1', status: 'queued' }), status: 202 }
+  }
+  if (route === '/study/rounds/rd1/retry') {
+    state.gradeFail = false
+    state.retried = (state.retried ?? 0) + 1
+    state.submittedAt = Date.now()
+    return { ...ok({ round_id: 'rd1', task_id: 'task1b', job_id: 'job_rd1', status: 'queued' }), status: 202 }
+  }
+  const statusMatch = route.match(/^\/study\/rounds\/([^/]+)\/status$/)
+  if (statusMatch) {
+    const rid = statusMatch[1]
+    const base = { round_id: rid, chapter_id: rid === 'rd_water' ? 'ch_water' : 'ch1', chapter_title: rid === 'rd_water' ? '水的三态变化' : CHAPTERS[0].title, set_id: rid === 'rd_water' ? 'set_water' : 'set_guide', set_title: rid === 'rd_water' ? SAMPLE_TITLE : SET.title, round_number: 1, progress_total: 1, stage_message: '', error_message: '' }
+    if (rid === 'rd1' && state.submittedAt) {
+      if (state.gradeFail) return ok({ ...base, status: 'failed', phase: 'failed', progress_done: 0, error_message: '模型暂时不可用' })
+      const elapsed = Date.now() - state.submittedAt
+      if (elapsed < (state.gradeMs ?? 0)) {
+        const phase = elapsed < 400 ? 'queued' : 'grading'
+        return ok({ ...base, status: 'grading', phase, progress_done: 0 })
+      }
+    }
+    return ok({ ...base, status: 'completed', phase: 'done', progress_done: 1 })
   }
   if (route === '/study/tasks/task1') {
     return ok({ task_id: 'task1', task_type: 'grade_round', target_id: 'rd1', status: 'completed', progress_done: 1, progress_total: 1, stage_message: '批改完成', error_message: null })
@@ -318,12 +344,14 @@ export async function installMockApi(
   opts: {
     demo?: MockState['demo']; reuse?: boolean; sampleSeeded?: boolean; onState?: (s: MockState) => void
     demoUser?: boolean; demoExpired?: boolean; upgrade?: MockState['upgrade']; hasEmail?: boolean
+    gradeMs?: number; gradeFail?: boolean
   } = {},
 ): Promise<string[]> {
   const state: MockState = {
     calls: [], submitted: false, settled: false, demo: opts.demo ?? 'ok', imported: [], reuse: opts.reuse ?? false,
     sampleSeeded: opts.sampleSeeded ?? false, book: initBook(), bookTicks: {}, extractBodies: [],
     demoUser: opts.demoUser ?? false, demoExpired: opts.demoExpired ?? false, upgrade: opts.upgrade ?? 'upgraded', hasEmail: opts.hasEmail,
+    gradeMs: opts.gradeMs ?? 0, gradeFail: opts.gradeFail ?? false,
   }
   opts.onState?.(state)
   await ctx.route(`${API_ORIGIN}/**`, async (route: Route) => {

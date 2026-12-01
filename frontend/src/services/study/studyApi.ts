@@ -1,6 +1,7 @@
 /** V4.0 学习工作台接口封装（/api/v1/study/*）。 */
 import { ensureAuthToken, ensureLogin, clearToken, handleDemoEnded, request, DEMO_EXPIRED_CODE } from '../api'
 import { friendlyHttpError } from '../onboarding/fileHints'
+import type { RoundStatus } from './gradingWatch'
 import type {
   ChapterPreview,
   DueReviewItem,
@@ -135,11 +136,25 @@ export const startRound = (chapterId: string, mode: RoundMode = 'errors_only') =
 export const saveDraft = (roundId: string, answers: Record<string, string>) =>
   request(`${S}/rounds/${encodeURIComponent(roundId)}/draft`, { method: 'PUT', data: { answers } })
 
+/** V4.3 异步交卷：后端 202 立即返回 queued，批改在 worker 里跑；结果用 getRoundStatus 轮询 */
+export interface SubmitRoundResult {
+  round_id: string
+  task_id?: string | null
+  job_id?: string | null
+  status: 'queued' | 'completed' | 'failed' | string
+}
+
 export const submitRound = (roundId: string, answers: Record<string, string>) =>
-  request<{ task_id: string; status: string }>(`${S}/rounds/${encodeURIComponent(roundId)}/submit`, {
+  request<SubmitRoundResult>(`${S}/rounds/${encodeURIComponent(roundId)}/submit`, {
     method: 'POST',
     data: { answers },
   })
+
+export const getRoundStatus = (roundId: string) =>
+  request<RoundStatus>(`${S}/rounds/${encodeURIComponent(roundId)}/status`)
+
+export const retryRound = (roundId: string) =>
+  request<SubmitRoundResult>(`${S}/rounds/${encodeURIComponent(roundId)}/retry`, { method: 'POST' })
 
 export const getRoundReport = (roundId: string) =>
   request<RoundReport>(`${S}/rounds/${encodeURIComponent(roundId)}/report`)

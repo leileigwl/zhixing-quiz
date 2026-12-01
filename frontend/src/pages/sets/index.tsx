@@ -8,6 +8,7 @@ import { setPracticeProgress, setSubtitle } from '../../services/study/reviewMod
 import type { LearningSetItem, SourceMode } from '../../services/study/types'
 import ResponsiveNav from '../../components/ResponsiveNav'
 import IcpFooter from '../../components/IcpFooter'
+import GradingNotice from '../../components/GradingNotice'
 import EmptyState from '../../components/EmptyState'
 import StatusTag, { type TagTone } from '../../components/workbench/StatusTag'
 import { ProgressFill, usePageEnter } from '../../components/motion'
@@ -53,6 +54,8 @@ export default function SetsPage() {
           <Text>+ 导入</Text>
         </View>
       </View>
+
+      <GradingNotice active={dockVisible} />
 
       {sets === null ? (
         <>

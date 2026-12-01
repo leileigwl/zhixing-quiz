@@ -1012,6 +1012,7 @@ _PHASE = {"draft": "draft", "grading": "grading", "completed": "done", "failed":
 async def get_round_status(user_id: int, round_id: str) -> dict:
     """V4.3 轻量轮询：轮次状态 + 任务进度（只读 MySQL，不碰 LLM）。phase: draft / queued / grading / done / failed。"""
     row = await _require_round(user_id, round_id)
+    chapter = await repo.get_chapter(user_id, row["chapter_id"]) or {}
     job = await job_repository.latest_for_target(user_id, job_queue.OP_GRADE, round_id)
     task = await repo.get_task(user_id, job["task_id"]) if job and job.get("task_id") else None
     phase = _PHASE.get(row["status"], row["status"])
@@ -1020,6 +1021,9 @@ async def get_round_status(user_id: int, round_id: str) -> dict:
     return jsonable_encoder({
         "round_id": round_id,
         "chapter_id": row["chapter_id"],
+        "chapter_title": chapter.get("title") or "",
+        "set_id": chapter.get("set_id") or "",
+        "set_title": chapter.get("set_title") or "",
         "round_number": row["round_number"],
         "status": row["status"],
         "phase": phase,
