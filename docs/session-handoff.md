@@ -1,8 +1,23 @@
 # Session handoff：交接清单
 
-> 最后更新：2026-12-01 CST（**V4.2 PR B：动效层 + 骨架屏 + 按压反馈**，分支 `feat/v42-motion`）；上一条：V4.2 PR A 体验账号边界 + H5 导航（PR #20）、V4.1 polish（PR #19）、V4.1 前端层：上传引导 + 一键体验 + 门头页一屏简介 + 整本书进度（PR #17）、V4.1 批改 Prompt 注入护栏（PR #16）、多模型评估（PR #15）、后端层（PR #14）
+> 最后更新：2026-12-01 CST（**V4.4 上线：落地页打磨 + 体验号只读 + study.leileigwl.cn 切到 V4**，PR #23）；上一条：V4.3 Ark DeepSeek 主 / GLM 备 + 异步批改（PR #22）、V4.2 PR B 动效层（PR #21）、V4.2 PR A 体验账号边界 + H5 导航（PR #20）、V4.1 polish（PR #19）
 
-> 线上现状（main 合入记录）：V3.0 已于 2026-11-26 上线 main `6fa6ccb`（study.leileigwl.cn）；回滚 `cp -a /var/www/zhixing-quiz/h5.bak-20261126-1052/. /var/www/zhixing-quiz/h5/`。V4.0 另起独立部署，不动 study 线上服务。
+> 线上现状（main 合入记录）：V3.0 已于 2026-11-26 上线 main `6fa6ccb`（study.leileigwl.cn）；回滚 `cp -a /var/www/zhixing-quiz/h5.bak-20261126-1052/. /var/www/zhixing-quiz/h5/`。V4.0 另起独立部署（zhixing.leileigwl.cn）。**2026-12-01 16:54 CST 起 study.leileigwl.cn 指向 V4**（V3 容器 `zhixing-quiz-prod-*` 照常运行未动，回切见下）。
+
+## V4.4 上线：落地页打磨 + 体验号只读 + study 切 V4（2026-12-01，PR #23）
+
+> 用户授权本层**跳过原型门控**（AGENTS.md 原型确认按授权跳过），并授权 PR → CI 绿 → 合并 main → 部署 → study 切 V4 一条龙。
+
+- [x] **内容**：落地页 / 登录页 / 我的 / 学习集详情视觉打磨；体验号只读（前端隐藏导入、删除、退出，删除 `DemoBanner` 注册横幅；后端 `demo_service.ensure_not_demo` 拦截导入 / 删除学习集 → 403 `4031`）；`utils/apiBase.ts` 统一 API base（study / zhixing 均走同源 `/api`）；`deploy-v4.sh` 新增 `study-on` / `study-off`。
+- **PR / sha**：PR #23 head `ce22e4d` → squash 合并 main **`48e70ad6b0d22355922755245c541e1fd54b24a5`**；线上部署 sha **`48e70ad`**（`/opt/zhixing-v4/app/REVISION`，后端镜像 `zhixing-v4-backend:48e70ad` = `:prod`，上一版 `:prev` = `b3766d2`）；H5 用 `TARO_APP_API_BASE_URL=https://zhixing.leileigwl.cn/api/v1` 构建（`/opt/zhixing-v4/h5-v4-48e70ad.tar.gz`）。
+- **测试**：CI 3 项全绿（backend ruff + pytest / frontend lint + typecheck + test + build / e2e）；本地 pytest **534 passed, 2 skipped**、vitest 39 files / **294 passed**、`pnpm e2e` **113 passed**、`build:h5` ✓。
+- **服务器改动**：`/opt/zhixing-v4/backend.env` 的 `CORS_ORIGINS=https://zhixing.leileigwl.cn,https://study.leileigwl.cn`（600；备份 `backend.env.bak-v44-20261201164724`），`PUBLIC_BASE_URL` 仍为 zhixing；旧代码目录 `/opt/zhixing-v4/app.bak-b3766d2`；`study-on` 前 Nginx 站点配置备份在 `/root/nginx-backups/study-on-20261201-165451`。
+- **线上验证（16:55 CST）**：study / zhixing / shuati 均 200；study 首页即 V4 门头页（与 zhixing 同一份 index.html），一键体验 → 今日 / 学习集 / 详情 / 我的正常，所有 `/api` 请求走 study 同源且 200；体验号页面无导入 / 删除 / 退出 / 注册横幅，API 删除学习集 403；作答 → 交卷 → 批改走 Ark `deepseek-v4-1-flash-261017`（主模型，LLM 3.0s），点击交卷到出结果 **6.5s**；`http://47.98.113.136:8000/lesson/06_orchestration/report/3` 200 且内容逐字节不变；V3 容器全部 Up。
+- **回滚**：
+  - 代码（后端镜像 + H5）：`bash /opt/zhixing-v4/app/deploy/v4/deploy-v4.sh rollback`（回到 `:prev` = b3766d2 与 `/var/www/zhixing-v4/h5.prev`）
+  - study 回 V3：`bash /opt/zhixing-v4/app/deploy/v4/deploy-v4.sh study-off`
+  - shuati 下线：`rm /etc/nginx/sites-enabled/shuati.leileigwl.cn.conf && nginx -t && systemctl reload nginx`
+- **未实机验证**：iOS Safari / 微信内置浏览器真机；体验号升级为正式账号、邮箱验证码登录在 study 域名下的全流程（只截了登录页）；小程序端未发版。
 
 ## V4.2 PR B：动效层 + 骨架屏 + 按压反馈（2026-12-01，分支 `feat/v42-motion`）
 
