@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { Text, View } from '@tarojs/components'
 import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
-import { waitForLogin } from '../../services/api'
+import { isDemoAccount, waitForLogin } from '../../services/api'
 import { listSets } from '../../services/study/studyApi'
 import { go, studyUrl } from '../../services/study/routes'
 import { setPracticeProgress, setSubtitle } from '../../services/study/reviewModel'
@@ -25,6 +25,8 @@ const MODE_LABEL: Record<SourceMode, { text: string; tone: TagTone }> = {
 export default function SetsPage() {
   const [sets, setSets] = useState<LearningSetItem[] | null>(null)
   const [dockVisible, setDockVisible] = useState(true)
+  // V4.4：体验账号不提供导入入口
+  const demo = isDemoAccount()
   const rootRef = usePageEnter<HTMLDivElement>(sets !== null)
 
   const load = useCallback(async () => {
@@ -50,9 +52,11 @@ export default function SetsPage() {
           <Text className='wb-eyebrow'>学习集</Text>
           <Text className='wb-title'>{sets ? `${sets.length} 个学习集` : '学习集'}</Text>
         </View>
-        <View className='wb-btn is-small' onClick={() => go(studyUrl.importPage())}>
-          <Text>+ 导入</Text>
-        </View>
+        {demo ? null : (
+          <View className='wb-btn is-small sets-import' onClick={() => go(studyUrl.importPage())}>
+            <Text>+ 导入</Text>
+          </View>
+        )}
       </View>
 
       <GradingNotice active={dockVisible} />
@@ -69,8 +73,8 @@ export default function SetsPage() {
           icon='upload'
           title='还没有学习集'
           desc='一篇背诵稿、一本书，或讲义加配套答案，都可以导入'
-          actionText='导入第一份资料'
-          onAction={() => go(studyUrl.importPage())}
+          actionText={demo ? undefined : '导入第一份资料'}
+          onAction={demo ? undefined : () => go(studyUrl.importPage())}
         />
       ) : null}
 

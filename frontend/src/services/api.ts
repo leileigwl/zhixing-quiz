@@ -1,9 +1,10 @@
 import Taro from '@tarojs/taro'
+import { resolveApiBase } from '../utils/apiBase'
 
 // 由 config/dev.ts、config/prod.ts 中的 defineConstants 注入
 declare const API_BASE_URL: string
 
-const BASE_URL = API_BASE_URL
+const BASE_URL = resolveApiBase(API_BASE_URL)
 const TOKEN_KEY = 'zx_token'
 const USER_KEY = 'zx_user_info'
 const LOGIN_EMAIL_KEY = 'zx_login_email'
@@ -307,8 +308,6 @@ export const DEMO_EXPIRED_CODE = 4015
 export const DEMO_LOCKED_CODE = 4031
 export const DEMO_ENDED_PAGE_URL = '/pages/demo-ended/index'
 const DEMO_ENDED_ROUTE = 'pages/demo-ended/index'
-/** 体验剩余不到这么多小时时，横幅换成「快结束了」的提醒 */
-export const DEMO_ENDING_SOON_HOURS = 2
 
 let _lastDemoEndedAt = 0
 
@@ -394,6 +393,14 @@ export function getDemoSession(now: number = Date.now()): DemoSession | null {
     return null
   }
   return raw
+}
+
+/**
+ * V4.4：当前是否为体验账号。体验账号是公开演示用的——不提供导入 / 删除，
+ * 界面上也不出现任何注册 / 退出 / 倒计时提示（后端对导入 / 删除同样返回 403 + 4031）。
+ */
+export function isDemoAccount(): boolean {
+  return Boolean(getDemoSession())
 }
 
 /** 一键体验失败时给门头页显示的话（体验未开放 / 太频繁 / 网络） */

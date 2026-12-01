@@ -2,27 +2,34 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import Taro from '@tarojs/taro'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import LandingPage from './index'
-import { DEMO_NOTE, LANDING_STEPS } from './content'
+import { DEMO_NOTE, FLOW_STEPS, LANDING_FAQ } from './content'
 
 function mockDemoResponse(statusCode: number, body: unknown) {
   vi.mocked(Taro.request).mockResolvedValueOnce({ statusCode, data: body } as never)
 }
 
-describe('LandingPage（V4.1 一屏简介）', () => {
+describe('LandingPage（V4.4 多段门头页）', () => {
   afterEach(cleanup)
 
-  it('一屏讲清是什么、三步怎么用，有「一键体验」「登录」与备案号', () => {
+  it('hero + 五步真实流程 + 常见问题，主按钮「一键体验」，有「登录 / 注册」与备案号', () => {
     const { container } = render(<LandingPage />)
     expect(container.querySelector('h1')?.textContent).toContain('讲得出')
-    expect(container.querySelector('.ld-lead')?.textContent).toContain('帮你背书')
-    expect(container.querySelectorAll('.ld-step')).toHaveLength(LANDING_STEPS.length)
-    expect(LANDING_STEPS).toHaveLength(3)
-    expect(screen.getByRole('button', { name: /一键体验/ })).toBeTruthy()
-    expect(container.querySelector('.ld-hero .ld-btn-login')?.textContent).toBe('登录')
+    expect(FLOW_STEPS.map((s) => s.title)).toEqual(['导入资料', '按章拆题', '闭卷作答', 'AI 批改', '重错题间隔复习'])
+    expect(container.querySelectorAll('.ld-flow > .ld-step')).toHaveLength(5)
+    expect(container.querySelectorAll('.ld-faq-item')).toHaveLength(LANDING_FAQ.length)
+    // 主按钮在 hero 里排第一个
+    expect(container.querySelector('.ld-hero .ld-cta-row button')?.textContent).toContain('一键体验')
+    expect(container.querySelector('.ld-hero .ld-btn-login')?.textContent).toBe('登录 / 注册')
     expect(screen.getByText(DEMO_NOTE)).toBeTruthy()
     const icp = container.querySelector('.ld-icp') as HTMLAnchorElement
     expect(icp.textContent).toBe('浙ICP备2026102405号-1')
     expect(icp.getAttribute('href')).toBe('https://beian.miit.gov.cn/')
+  })
+
+  it('不写已经删掉的功能（Chroma / 联网出题 / 知识口袋）', () => {
+    const { container } = render(<LandingPage />)
+    const text = container.textContent || ''
+    expect(text).not.toMatch(/Chroma|联网|知识口袋|自由主题/)
   })
 
   it('未登录点「登录」进入登录页（顶栏和主按钮都可以）', () => {
@@ -44,7 +51,7 @@ describe('LandingPage（V4.1 一屏简介）', () => {
       },
     })
     render(<LandingPage />)
-    fireEvent.click(screen.getByRole('button', { name: /一键体验/ }))
+    fireEvent.click(screen.getAllByRole('button', { name: /一键体验/ })[0])
     await waitFor(() => expect(Taro.reLaunch).toHaveBeenCalledWith({ url: '/pages/index/index' }))
     const req = vi.mocked(Taro.request).mock.calls[0][0] as { url: string; method: string }
     expect(req.url).toContain('/auth/demo-login')
@@ -56,24 +63,24 @@ describe('LandingPage（V4.1 一屏简介）', () => {
   it('体验通道未开放（403）时给出可读提示，不跳转', async () => {
     mockDemoResponse(403, { code: 4003, message: '体验通道暂未开放，请用邮箱登录', data: null })
     render(<LandingPage />)
-    fireEvent.click(screen.getByRole('button', { name: /一键体验/ }))
+    fireEvent.click(screen.getAllByRole('button', { name: /一键体验/ })[0])
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', '体验通道暂时没有开放，请先用邮箱登录。')
     expect(Taro.reLaunch).not.toHaveBeenCalled()
-    expect(screen.getByRole('button', { name: /一键体验/ })).toHaveProperty('disabled', false)
+    expect(screen.getAllByRole('button', { name: /一键体验/ })[0]).toHaveProperty('disabled', false)
   })
 
   it('体验太频繁（429）时显示后端原话', async () => {
     mockDemoResponse(429, { code: 4290, message: '体验账号创建得太频繁了，请 1 小时后再试，或直接用邮箱登录', data: null })
     render(<LandingPage />)
-    fireEvent.click(screen.getByRole('button', { name: /一键体验/ }))
+    fireEvent.click(screen.getAllByRole('button', { name: /一键体验/ })[0])
     expect((await screen.findByRole('alert')).textContent).toContain('1 小时后再试')
   })
 
   it('已登录：不显示一键体验，「继续学习」回应用首页', () => {
     Taro.setStorageSync('zx_token', 'jwt-x')
     const { container } = render(<LandingPage />)
-    expect(screen.queryByRole('button', { name: /一键体验/ })).toBeNull()
-    fireEvent.click(container.querySelector('.ld-btn-continue')!)
+    expect(screen.queryAllByRole('button', { name: /一键体验/ })).toHaveLength(0)
+    fireEvent.click(container.querySelector('.ld-hero .ld-btn-continue')!)
     expect(Taro.reLaunch).toHaveBeenCalledWith({ url: '/pages/index/index' })
     expect(container.querySelector('.ld-nav-login')?.textContent).toBe('进入应用')
   })

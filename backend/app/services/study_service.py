@@ -1355,7 +1355,7 @@ async def update_preferences(
     prefs = await repo.get_preferences(user_id)
     if prefs.get("is_demo"):
         raise AuthorizationError(
-            "体验账号不能设置偏好和提醒，用邮箱注册后就可以了", AuthorizationError.DEMO_LOCKED
+            "体验账号不能设置偏好和提醒", AuthorizationError.DEMO_LOCKED
         )
     if reminder and not prefs.get("reminder_available"):
         raise AuthorizationError(

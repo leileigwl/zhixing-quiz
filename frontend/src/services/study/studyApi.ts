@@ -1,6 +1,7 @@
 /** V4.0 学习工作台接口封装（/api/v1/study/*）。 */
 import { ensureAuthToken, ensureLogin, clearToken, handleDemoEnded, request, DEMO_EXPIRED_CODE } from '../api'
 import { friendlyHttpError } from '../onboarding/fileHints'
+import { resolveApiBase } from '../../utils/apiBase'
 import type { RoundStatus } from './gradingWatch'
 import type {
   ChapterPreview,
@@ -62,7 +63,7 @@ export async function importSet(params: ImportParams, _retried = false): Promise
   const token = await ensureAuthToken()
   let resp: Response
   try {
-    resp = await fetch(`${API_BASE_URL}${S}/sets/import`, {
+    resp = await fetch(`${resolveApiBase(API_BASE_URL)}${S}/sets/import`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
       body: buildImportForm(params),

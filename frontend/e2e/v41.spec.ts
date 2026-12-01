@@ -1,5 +1,5 @@
 /**
- * V4.1 上传引导 + 一键体验 + 门头页一屏简介（mock 后端，见 fixtures/mockApi.ts）。
+ * V4.1 上传引导（mock 后端，见 fixtures/mockApi.ts）。门头页 / 一键体验的用例在 V4.4 改到 v44-landing-polish.spec.ts。
  * 设 V41_SHOTS=1 时把每个新界面的手机 390 / 桌面 1280 截图写到 docs/screenshots/v41/（PR 附图用）。
  */
 import { mkdirSync } from 'node:fs'
@@ -49,68 +49,7 @@ const SIZES = [
   { tag: 'desktop', width: 1280, height: 800 },
 ]
 
-for (const size of SIZES) {
-  test.describe(`V4.1 门头页 · ${size.tag}`, () => {
-    test.use({ viewport: { width: size.width, height: size.height } })
-
-    test('一屏：是什么 + 三步 +「一键体验」「登录」+ 备案号，都不用滚动', async ({ page, context }) => {
-      await installMockApi(context, 'newUser')
-      await page.goto('/')
-      await expect(page).toHaveURL(/#\/pages\/landing\/index/)
-      await expect(page.getByRole('heading', { level: 1 })).toContainText('讲得出')
-      await expect(page.locator('.ld-step')).toHaveCount(3)
-      await expect(page.locator('.ld-step h3')).toHaveText(['放进资料', '闭卷讲出来', 'AI 打分，按时复习'])
-      await expect(page.locator('.ld-btn-demo')).toHaveText(/一键体验/)
-      await expect(page.locator('.ld-hero .ld-btn-login')).toHaveText('登录')
-      for (const sel of ['.ld-h1', '.ld-lead', '.ld-step', '.ld-btn-demo', '.ld-hero .ld-btn-login', '.ld-note', '.ld-icp']) {
-        await expectInViewport(page, sel)
-      }
-      const scrollable = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
-      expect(scrollable).toBeLessThanOrEqual(1)
-      await noHorizontalOverflow(page)
-      await shot(page, `landing-${size.tag}`)
-    })
-
-    test('点「一键体验」→ 进入「今日」，看到体验提示、预置指南；点「用邮箱注册」去登录页（升级模式）', async ({ page, context }) => {
-      const calls = await installMockApi(context, 'newUser')
-      await page.goto('/#/pages/landing/index')
-      await page.locator('.ld-btn-demo').click()
-      await expect(page).toHaveURL(/#\/pages\/index\/index/)
-      expect(calls.filter((c) => c.startsWith('POST') && c.includes('/auth/demo-login'))).toHaveLength(1)
-      const home = visiblePage(page)
-      await expect(home.locator('.zx-demo-banner')).toBeVisible()
-      await expect(home.locator('.zx-demo-title')).toHaveText('你正在用体验账号')
-      await expect(home.getByText('学习方法指南：为什么用输出式背题法？')).toBeVisible()
-      const token = await page.evaluate(() => localStorage.getItem('zx_token'))
-      expect(token).toContain('jwt-e2e-demo')
-      await noHorizontalOverflow(page)
-      await shot(page, `demo-home-${size.tag}`)
-
-      // V4.2：按钮改为「用邮箱注册」——去登录页的升级模式，体验登录态保留（升级后学习集不丢）
-      await expect(home.locator('.zx-demo-btn')).toHaveText('用邮箱注册')
-      await home.locator('.zx-demo-btn').click()
-      await expect(page).toHaveURL(/#\/pages\/login\/index\?mode=upgrade/)
-      await expect(visiblePage(page).locator('.login-title')).toHaveText('用邮箱注册')
-      expect(await page.evaluate(() => localStorage.getItem('zx_token'))).toContain('jwt-e2e-demo')
-      expect(await page.evaluate(() => localStorage.getItem('zx_demo_session'))).not.toBeNull()
-    })
-
-    test('体验通道未开放 / 太频繁：门头页给出可读提示，不跳走', async ({ page, context }) => {
-      let state: MockState | undefined
-      await installMockApi(context, 'newUser', { demo: 'disabled', onState: (s) => (state = s) })
-      await page.goto('/#/pages/landing/index')
-      await page.locator('.ld-btn-demo').click()
-      await expect(page.locator('.ld-error')).toHaveText('体验通道暂时没有开放，请先用邮箱登录。')
-      await expect(page).toHaveURL(/#\/pages\/landing\/index/)
-      await expectInViewport(page, '.ld-error')
-      await shot(page, `landing-demo-disabled-${size.tag}`)
-      state!.demo = 'limited'
-      await page.locator('.ld-btn-demo').click()
-      await expect(page.locator('.ld-error')).toContainText('1 小时后再试')
-      await expect(page.locator('.ld-btn-demo')).toBeEnabled()
-    })
-  })
-}
+// V4.1 门头页一屏简介已由 V4.4 多段门头页替代，见 e2e/v44-landing-polish.spec.ts
 
 test.describe('V4.1 导入页上传引导', () => {
   test.beforeEach(async ({ context }) => {

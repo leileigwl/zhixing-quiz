@@ -17,6 +17,7 @@ import {
 } from '../../services/emailLogin'
 import { useCountdown } from '../../services/useCountdown'
 import IcpFooter from '../../components/IcpFooter'
+import { FLOW_STEPS } from '../landing/content'
 import './index.scss'
 
 const BANNER_MS = 2400
@@ -28,11 +29,8 @@ const PRESS_STAY_MS = 90
  * H5 邮箱验证码登录页（对照 docs/02-design/prototypes/v28-email-login.html）。
  * 小程序端不会进入本页（weapp 走 wx.login 静默登录）。
  */
-const HERO_VALUES = [
-  { title: '自由主题出题', sub: '联网补充最新知识，3–10 题即时判分' },
-  { title: '知识口袋', sub: 'PDF / Word / MD 笔记定向出题' },
-  { title: '记忆曲线', sub: '跌破 50% 前提醒巩固' },
-]
+/** V4.4：左侧品牌面板用 V4 的真实五步流程（与门头页同一份文案） */
+export const HERO_VALUES = FLOW_STEPS.map((s) => ({ title: s.title, sub: s.desc }))
 
 /** V4.2：体验账号点「用邮箱注册」进来（?mode=upgrade）→ 原地升级，保留体验时的学习集 */
 export function isUpgradeMode(mode: string | undefined, hasDemoSession: boolean): boolean {
@@ -250,8 +248,8 @@ export default function LoginPage() {
           </View>
           <Text className='brand-name'>知行快刷</Text>
         </View>
-        <Text className='hero-title'>把错题{'\n'}练进长期记忆</Text>
-        <Text className='hero-sub'>输入主题或上传笔记，AI 立即出题，按记忆曲线提醒你复习。</Text>
+        <Text className='hero-title'>把要背的内容，{'\n'}练成讲得出的答案</Text>
+        <Text className='hero-sub'>导入资料按章拆成简答题，闭卷作答后 AI 按采分点批改，答错的题按间隔回来复习。</Text>
         <View className='hero-values'>
           {HERO_VALUES.map((v, i) => (
             <View key={v.title} className='hero-value'>
@@ -263,8 +261,6 @@ export default function LoginPage() {
             </View>
           ))}
         </View>
-        <View className='hero-geo' />
-        <View className='hero-geo2' />
       </View>
       )}
 

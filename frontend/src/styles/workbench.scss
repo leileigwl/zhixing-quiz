@@ -39,18 +39,20 @@
   margin-top: 8px;
 }
 
-/* MOVEPOP：纯白卡片无硬边框，24px 圆角 + 微弱弥散阴影 */
+/* V4.4 视觉收敛：白卡 + 1px 细边 + 10px 圆角，不用弥散阴影 */
 .wb-card {
   background: var(--surface-card);
-  border-radius: 48px;
-  padding: 36px;
-  margin-bottom: 24px;
-  box-shadow: 0 8px 24px rgba(20, 21, 26, 0.035);
+  border-radius: 10Px;
+  border: 1Px solid var(--hairline);
+  padding: 32px;
+  margin-bottom: 20px;
+  box-sizing: border-box;
 }
 
 /* 焦点卡：奶油黄（待复习 / 本轮得分），黑曜石文字 */
 .wb-card-hero {
   background: var(--accent-butter);
+  border-color: transparent;
   color: var(--ink-900);
 
   .wb-sub,
@@ -62,7 +64,7 @@
     display: inline-flex;
     align-self: flex-start;
     padding: 4px 16px;
-    border-radius: 999px;
+    border-radius: 4Px;
     background: rgba(24, 25, 30, 0.08);
     font-weight: 600;
   }
@@ -71,6 +73,7 @@
 /* 次焦点卡：雾天蓝（导入 / 主攻） */
 .wb-card-sky {
   background: var(--accent-sky);
+  border-color: transparent;
 }
 
 .wb-section-title {
@@ -107,19 +110,18 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 88px;
-  padding: 0 40px;
-  border-radius: 999px;
+  min-height: 84px;
+  padding: 0 36px;
+  border-radius: 7Px;
   font-size: 28px;
   font-weight: 600;
   background: var(--grad-brand);
   color: #fff;
   box-sizing: border-box;
-  transition: transform 120ms ease-out, opacity 120ms ease-out;
+  transition: background-color 120ms ease-out, opacity 120ms ease-out;
 
   &:active {
-    transform: scale(0.97);
-    opacity: 0.9;
+    opacity: 0.86;
   }
 
   &.is-block {
@@ -128,8 +130,9 @@
   }
 
   &.is-ghost {
-    background: var(--surface-soft);
+    background: var(--surface-card);
     color: var(--ink-900);
+    box-shadow: inset 0 0 0 1Px var(--ds-border);
   }
 
   &.is-light {
@@ -138,14 +141,15 @@
   }
 
   &.is-danger {
-    background: var(--warn-bg);
+    background: var(--surface-card);
     color: var(--warn-red);
+    box-shadow: inset 0 0 0 1Px var(--warn-border);
   }
 
   &.is-small {
     min-height: 64px;
-    padding: 0 28px;
-    font-size: 24px;
+    padding: 0 24px;
+    font-size: 25px;
   }
 
   &.is-disabled {
@@ -157,8 +161,8 @@
 .wb-chip {
   display: inline-flex;
   align-items: center;
-  padding: 6px 18px;
-  border-radius: 999px;
+  padding: 4px 14px;
+  border-radius: 4Px;
   font-size: 22px;
   font-weight: 600;
   background: var(--surface-soft);
@@ -202,7 +206,7 @@
 .wb-segment {
   display: flex;
   background: var(--surface-soft);
-  border-radius: 999px;
+  border-radius: 7Px;
   padding: 6px;
   gap: 6px;
 }
@@ -211,7 +215,7 @@
   flex: 1;
   text-align: center;
   padding: 16px 8px;
-  border-radius: 999px;
+  border-radius: 5Px;
   font-size: 24px;
   color: var(--ink-600);
 
@@ -219,7 +223,6 @@
     background: var(--ink-900);
     color: #fff;
     font-weight: 650;
-    box-shadow: 0 4px 12px rgba(20, 21, 26, 0.06);
   }
 }
 
@@ -231,16 +234,25 @@
   margin: 24px 0 12px;
 }
 
+/* V4.4：单层细线框（白底 + 1px 边），聚焦只把边框换成主色；内层原生 input 不再画第二层焦点框 */
 .wb-input,
 .wb-textarea {
+  display: block;
   width: 100%;
   box-sizing: border-box;
-  background: var(--surface-soft);
-  border-radius: 24px;
-  padding: 22px 26px;
+  background: var(--surface-card);
+  border: 1Px solid var(--ds-border);
+  border-radius: 6Px;
+  padding: 18px 22px;
   font-size: 28px;
   line-height: 1.6;
   color: var(--ink-900);
+  transition: border-color 120ms ease-out;
+
+  &:focus-within,
+  &:focus {
+    border-color: var(--ink-900);
+  }
 }
 
 .wb-textarea {
@@ -254,7 +266,7 @@
 .wb-drop {
   border: 2px dashed var(--ds-border);
   background: var(--bg-canvas);
-  border-radius: 28px;
+  border-radius: 8Px;
   padding: 32px;
   display: flex;
   align-items: center;
@@ -284,13 +296,13 @@
     padding: 12px 24px;
     border-left: 6px solid var(--accent-butter);
     background: #faf8f2;
-    border-radius: 0 16px 16px 0;
+    border-radius: 0 4Px 4Px 0;
     color: var(--ink-700);
   }
   pre {
     background: var(--ink-900);
     color: #f5f4fb;
-    border-radius: 20px;
+    border-radius: 6Px;
     padding: 20px 24px;
     overflow-x: auto;
     font-size: 24px;
@@ -298,7 +310,7 @@
   code {
     font-family: ui-monospace, Menlo, monospace;
     background: var(--surface-soft);
-    border-radius: 8px;
+    border-radius: 3Px;
     padding: 2px 8px;
     font-size: 0.9em;
   }
@@ -321,7 +333,7 @@
   flex: none;
   width: 44px;
   height: 44px;
-  border-radius: 50%;
+  border-radius: 5Px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -335,8 +347,8 @@
 }
 
 .wb-answer-box {
-  background: var(--surface-soft);
-  border-radius: 24px;
+  background: var(--bg-canvas);
+  border-radius: 6Px;
   padding: 22px 26px;
   font-size: 27px;
   line-height: 1.7;
@@ -357,10 +369,11 @@
   gap: 16px;
   padding: 20px;
   margin-top: 24px;
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(12px);
-  border-radius: 999px;
-  box-shadow: 0 16px 40px -18px rgba(23, 22, 43, 0.35);
+  border-radius: 10Px;
+  border: 1Px solid var(--hairline);
+  box-shadow: 0 12px 28px -20px rgba(23, 22, 43, 0.3);
 }
 
 /* V4.1 polish（复盘页）：按钮条外包一层底托——上方渐隐到画布色、下方让出手势条；
@@ -412,9 +425,10 @@
   justify-content: center;
   width: 64px;
   height: 64px;
-  border-radius: 999px;
+  border-radius: 7Px;
   background: var(--surface-card);
-  box-shadow: 0 6px 18px -12px rgba(23, 22, 43, 0.45);
+  border: 1Px solid var(--hairline);
+  box-sizing: border-box;
   color: var(--ink-900);
   cursor: pointer;
 }
@@ -490,7 +504,7 @@
 
 .wb-set-progress-track {
   height: 10px;
-  border-radius: 999px;
+  border-radius: 2Px;
   background: var(--sky-50);
   overflow: hidden;
 }
@@ -498,7 +512,7 @@
 .wb-set-progress-fill {
   height: 100%;
   min-width: 0;
-  border-radius: 999px;
+  border-radius: 2Px;
   background: var(--sky-500);
   transition: width 240ms ease-out;
 }
@@ -506,7 +520,7 @@
 .wb-progress {
   height: 14px;
   background: var(--surface-soft);
-  border-radius: 999px;
+  border-radius: 2Px;
   overflow: hidden;
 }
 
@@ -518,7 +532,7 @@
 .wb-progress-bar {
   height: 100%;
   background: var(--ink-900);
-  border-radius: 999px;
+  border-radius: 2Px;
   transition: width 240ms ease-out;
 }
 
@@ -570,12 +584,12 @@
   height: 6px;
   margin: 14px 0 10px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: 2Px;
   background: rgba(24, 25, 30, 0.12);
 }
 .wb-grading-fill {
   height: 100%;
-  border-radius: 999px;
+  border-radius: 2Px;
   background: var(--ink-900);
   opacity: 0.8;
   transition: width 0.6s ease;
@@ -590,7 +604,7 @@
   gap: 10px;
   margin: 0 0 12px;
   padding: 10px 14px;
-  border-radius: 14px;
+  border-radius: 7Px;
   background: var(--ok-bg);
   border: 1px solid var(--ok-border);
   color: var(--ok);

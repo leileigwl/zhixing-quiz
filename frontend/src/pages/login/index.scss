@@ -1,9 +1,10 @@
-/* V2.8 H5 邮箱验证码登录（对照 docs/02-design/prototypes/v28-email-login.html；设计稿 750 宽，数值 = 原型 CSS px × 2） */
+/* H5 邮箱验证码登录。V4.4 视觉收敛：小圆角、单层细线输入框（聚焦只改边框色）、左侧品牌面板深底白字。
+   手机段落用 750 设计稿 px（pxtransform）；响应式段落用大写 Px（不转换）。 */
 
 .login-page {
   min-height: 100vh;
   background: var(--bg-canvas);
-  padding: 128px 44px 80px;
+  padding: 112px 40px 80px;
   display: flex;
   flex-direction: column;
   overflow-x: hidden;
@@ -16,14 +17,14 @@
   right: 32px;
   top: 32px;
   z-index: 50;
-  padding: 24px 28px;
-  border-radius: 32px;
+  padding: 22px 26px;
+  border-radius: 8Px;
   background: var(--surface-card);
-  border: 2px solid var(--warn-border);
+  border: 1Px solid var(--warn-border);
   color: var(--warn-red);
   font-size: 26px;
   line-height: 1.5;
-  box-shadow: 0 24px 56px rgba(20, 21, 26, 0.18);
+  box-shadow: 0 16px 40px rgba(20, 21, 26, 0.14);
   opacity: 0;
   transform: translateY(-160%);
   transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 180ms ease-out;
@@ -39,100 +40,105 @@
 .login-brand {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 18px;
 }
 
 .brand-mark {
-  width: 80px;
-  height: 80px;
+  width: 64px;
+  height: 64px;
   position: relative;
   flex-shrink: 0;
+  border-radius: 7Px;
+  background: var(--ink-900);
+  overflow: hidden;
 }
 
 .brand-mark-sky,
-.brand-mark-butter {
+.brand-mark-butter,
+.brand-mark-dot {
   position: absolute;
-  border-radius: 22px;
-}
-
-.brand-mark-sky {
-  left: 12px;
-  top: 12px;
-  right: 0;
-  bottom: 0;
-  background: var(--accent-sky);
+  border-radius: 3Px;
 }
 
 .brand-mark-butter {
-  left: 0;
-  top: 0;
-  right: 12px;
-  bottom: 12px;
+  left: 14px;
+  top: 13px;
+  width: 24px;
+  height: 32px;
   background: var(--accent-butter);
 }
 
+.brand-mark-sky {
+  right: 10px;
+  bottom: 10px;
+  width: 20px;
+  height: 20px;
+  background: var(--accent-sky);
+}
+
 .brand-mark-dot {
-  position: absolute;
-  width: 24px;
-  height: 24px;
-  right: 16px;
-  bottom: 16px;
-  border-radius: 50%;
-  background: var(--ink-900);
+  display: none;
 }
 
 .brand-name {
   font-size: 30px;
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
+  color: var(--ink-900);
 }
 
 .login-title {
   display: block;
-  font-size: 56px;
+  font-size: 48px;
   font-weight: 700;
-  letter-spacing: -0.03em;
-  margin: 56px 0 12px;
+  letter-spacing: -0.02em;
+  margin: 48px 0 12px;
+  color: var(--ink-900);
 }
 
 .login-sub {
   display: block;
-  font-size: 27px;
-  color: var(--ink-500);
-  line-height: 1.55;
-  margin-bottom: 44px;
+  font-size: 26px;
+  color: var(--ink-600);
+  line-height: 1.6;
+  margin-bottom: 40px;
 }
 
 /* ---------- 表单卡 ---------- */
 .login-card {
   background: var(--surface-card);
-  border-radius: 52px;
-  padding: 40px 36px;
-  box-shadow: 0 8px 24px rgba(20, 21, 26, 0.035);
+  border: 1Px solid var(--hairline);
+  border-radius: 10Px;
+  padding: 36px 32px;
 }
 
 .field-label {
   display: block;
   font-size: 24px;
   font-weight: 600;
-  color: var(--ink-500);
-  margin-bottom: 16px;
+  color: var(--ink-700);
+  margin-bottom: 12px;
 }
 
+/* 单层细线框：白底 + 1px 边，聚焦只把边框换成主色，不再套第二层焦点框 */
 .field {
   display: flex;
   align-items: center;
   min-width: 0;
-  height: 104px;
-  border-radius: 32px;
-  background: var(--bg-canvas);
-  border: 3px solid transparent;
-  padding: 0 28px;
-  transition: border-color 140ms ease-out, background-color 140ms ease-out;
+  height: 92px;
+  border-radius: 6Px;
+  background: var(--surface-card);
+  border: 1Px solid var(--ds-border);
+  padding: 0 24px;
+  box-sizing: border-box;
+  transition: border-color 140ms ease-out;
+
+  &:focus-within {
+    border-color: var(--ink-900);
+  }
 
   &.has-error {
-    border-color: var(--warn-border);
-    background: var(--warn-bg);
+    border-color: var(--warn-red);
   }
 }
 
@@ -141,7 +147,7 @@
   min-width: 0;
   height: 64px;
   line-height: 64px;
-  font-size: 32px;
+  font-size: 30px;
   color: var(--ink-900);
   background: transparent;
 }
@@ -159,26 +165,27 @@
   background: transparent;
   border: 0;
   outline: none;
+  box-shadow: none;
 }
 /* #endif */
 
 .field-placeholder {
   color: var(--ink-400);
-  font-size: 30px;
+  font-size: 28px;
 }
 
 /* 视觉 32px，热区 88px（≥44 CSS px） */
 .field-clear {
-  width: 88px;
-  height: 88px;
-  margin-right: -24px;
+  width: 80px;
+  height: 80px;
+  margin-right: -20px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: 6Px;
   color: var(--ink-400);
-  font-size: 30px;
+  font-size: 26px;
   transition: background-color 140ms ease-out;
 
   &.is-pressed {
@@ -192,12 +199,12 @@
   line-height: 36px;
   font-size: 24px;
   color: var(--warn-red);
-  margin: 12px 4px 8px;
+  margin: 8px 2px 8px;
 }
 
 .code-row {
   display: flex;
-  gap: 20px;
+  gap: 16px;
   align-items: stretch;
 }
 
@@ -206,7 +213,7 @@
 }
 
 .code-input {
-  letter-spacing: 0.32em;
+  letter-spacing: 0.28em;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -218,44 +225,45 @@
   font-weight: 400;
 }
 
-/* ---------- 按钮（≥88 设计 px 高 + 按下态） ---------- */
+/* ---------- 按钮 ---------- */
 .btn-code {
   flex-shrink: 0;
-  min-width: 224px;
-  height: 104px;
-  padding: 0 28px;
-  border-radius: 32px;
-  background: var(--ink-900);
-  color: #ffffff;
-  font-size: 28px;
+  min-width: 208px;
+  height: 92px;
+  padding: 0 24px;
+  border-radius: 6Px;
+  background: var(--surface-card);
+  border: 1Px solid var(--ds-border);
+  color: var(--ink-900);
+  font-size: 26px;
   font-weight: 600;
   white-space: nowrap;
   display: flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   font-variant-numeric: tabular-nums;
-  transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 140ms ease-out;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
 
   &.is-pressed {
-    background: #2b2d34;
-    transform: scale(0.965);
-    transition-duration: 60ms;
+    background: var(--surface-soft);
   }
 
   &.is-disabled {
     background: var(--surface-soft);
+    border-color: transparent;
     color: var(--ink-400);
   }
 }
 
 .sent-tip {
-  margin: 4px 0 28px;
-  padding: 20px 24px;
-  border-radius: 28px;
-  background: rgba(244, 208, 111, 0.28);
-  font-size: 25px;
+  margin: 4px 0 24px;
+  padding: 16px 20px;
+  border-radius: 6Px;
+  background: var(--ok-bg);
+  font-size: 24px;
   line-height: 1.55;
-  color: var(--ink-700);
+  color: var(--ok);
 }
 
 .sent-tip-strong {
@@ -266,8 +274,8 @@
 .agree-row {
   display: flex;
   align-items: center;
-  margin-top: 20px;
-  font-size: 25px;
+  margin-top: 16px;
+  font-size: 24px;
   color: var(--ink-500);
   line-height: 1.5;
 
@@ -277,16 +285,16 @@
   }
 }
 
-/* 视觉 40px 圆形勾选，热区 88px */
+/* 视觉 36px 方形勾选框，热区 88px */
 .agree-hit {
-  width: 88px;
-  height: 88px;
-  margin-left: -24px;
+  width: 80px;
+  height: 80px;
+  margin-left: -22px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: 6Px;
   transition: background-color 140ms ease-out;
 
   &.is-pressed {
@@ -295,13 +303,14 @@
 }
 
 .agree-check {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: 3px solid rgba(24, 25, 30, 0.28);
+  width: 34px;
+  height: 34px;
+  border-radius: 4Px;
+  border: 1Px solid rgba(24, 25, 30, 0.36);
   display: flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   transition: background-color 140ms ease-out, border-color 140ms ease-out;
 
   &.is-on {
@@ -310,8 +319,8 @@
 
     &::after {
       content: '';
-      width: 18px;
-      height: 10px;
+      width: 14px;
+      height: 8px;
       border-left: 4px solid #ffffff;
       border-bottom: 4px solid #ffffff;
       transform: translateY(-2px) rotate(-45deg);
@@ -332,23 +341,23 @@
 
 .btn-login {
   width: 100%;
-  height: 104px;
-  margin-top: 36px;
-  border-radius: 999px;
+  height: 96px;
+  margin-top: 32px;
+  border-radius: 7Px;
   background: var(--ink-900);
   color: #ffffff;
   font-size: 30px;
   font-weight: 600;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 44px 0 52px;
-  transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 140ms ease-out, opacity 140ms ease-out;
+  justify-content: center;
+  gap: 16px;
+  padding: 0 32px;
+  box-sizing: border-box;
+  transition: background-color 120ms ease-out, opacity 120ms ease-out;
 
   &.is-pressed {
     background: #2b2d34;
-    transform: scale(0.985);
-    transition-duration: 60ms;
   }
 
   &.is-disabled {
@@ -357,14 +366,14 @@
 }
 
 .btn-arrow {
-  font-size: 36px;
+  font-size: 30px;
 }
 
 .btn-spinner {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  border: 5px solid rgba(255, 255, 255, 0.28);
+  border: 4px solid rgba(255, 255, 255, 0.28);
   border-top-color: #ffffff;
   animation: zx-spin 0.8s linear infinite;
 }
@@ -372,10 +381,10 @@
 .login-foot {
   display: block;
   margin-top: auto;
-  padding-top: 48px;
+  padding-top: 44px;
   text-align: center;
-  font-size: 24px;
-  color: var(--ink-400);
+  font-size: 23px;
+  color: var(--ink-500);
   line-height: 1.6;
 }
 
@@ -393,8 +402,8 @@
 }
 
 /* =========================================================
-   V2.9 响应式（仅 H5；weapp 整段剔除）
-   手机：同 V2.8（新增备案号在页底）；平板：表单收进 440 白卡并垂直居中；宽屏：左品牌面板 / 右表单 420
+   响应式（仅 H5；weapp 整段剔除）
+   手机：单列；平板：表单收进白卡居中；宽屏：左品牌面板（深底白字）/ 右表单
    ========================================================= */
 /* #ifdef h5 */
 .login-hero {
@@ -412,12 +421,29 @@
   padding-top: 8Px;
 }
 
+.login-back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40Px;
+  padding: 0 12Px;
+  margin-bottom: 8Px;
+  border-radius: 6Px;
+  border: 1Px solid var(--hairline);
+  background: var(--surface-card);
+  font-size: 14Px;
+  font-weight: 600;
+  color: var(--ink-700);
+  cursor: pointer;
+}
+
 @media (min-width: 768px) {
   .login-page {
     padding: 48Px 32Px 8Px;
   }
 
   .login-right {
+    position: relative;
     align-items: center;
     justify-content: center;
   }
@@ -428,13 +454,14 @@
     max-width: 440Px;
     margin: auto 0;
     background: var(--surface-card);
-    border-radius: 32Px;
+    border: 1Px solid var(--hairline);
+    border-radius: 12Px;
     padding: 32Px;
-    box-shadow: 0 24Px 60Px -24Px rgba(20, 21, 26, 0.18);
+    box-sizing: border-box;
   }
 
   .login-col .login-card {
-    box-shadow: none;
+    border: 0;
     padding: 0;
     border-radius: 0;
   }
@@ -445,6 +472,12 @@
 
   .login-foot {
     padding-top: 20Px;
+  }
+
+  .login-back {
+    position: absolute;
+    left: 32Px;
+    top: 24Px;
   }
 
   .login-banner {
@@ -463,6 +496,7 @@
     min-height: 100vh;
   }
 
+  /* 左侧品牌面板：黑曜石深底 + 白字，正文 ≥ 4.5:1 对比度；只用奶油黄做编号点缀 */
   .login-hero {
     display: flex;
     flex-direction: column;
@@ -470,39 +504,43 @@
     position: relative;
     overflow: hidden;
     padding: 64Px clamp(40Px, 6vw, 96Px);
-    background: var(--accent-sky);
+    background: var(--ink-900);
+    color: #ffffff;
   }
 
-  .login-hero .brand-mark-sky {
+  .login-hero .brand-mark {
     background: #ffffff;
+  }
+
+  .login-hero .brand-name {
+    color: #ffffff;
   }
 
   .hero-title {
     display: block;
     white-space: pre-line;
-    font-size: 38Px;
+    font-size: 36Px;
     font-weight: 700;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.02em;
     line-height: 1.25;
-    margin: 40Px 0 10Px;
-    color: var(--ink-900);
+    margin: 36Px 0 12Px;
+    color: #ffffff;
   }
 
   .hero-sub {
     display: block;
     font-size: 15Px;
-    line-height: 1.6;
-    color: var(--ink-700);
-    max-width: 420Px;
+    line-height: 1.7;
+    color: rgba(255, 255, 255, 0.82);
+    max-width: 440Px;
   }
 
   .hero-values {
-    margin-top: 28Px;
+    margin-top: 32Px;
     display: flex;
     flex-direction: column;
-    gap: 14Px;
-    position: relative;
-    z-index: 1;
+    gap: 16Px;
+    max-width: 460Px;
   }
 
   .hero-value {
@@ -512,54 +550,35 @@
   }
 
   .hero-dot {
-    width: 26Px;
-    height: 26Px;
-    border-radius: 50%;
-    background: var(--ink-900);
-    color: #ffffff;
-    font-size: 13Px;
+    width: 24Px;
+    height: 24Px;
+    border-radius: 5Px;
+    background: var(--accent-butter);
+    color: var(--ink-900);
+    font-size: 12Px;
     font-weight: 700;
-    line-height: 26Px;
+    line-height: 24Px;
     text-align: center;
     flex-shrink: 0;
+    margin-top: 1Px;
   }
 
   .hero-value-texts {
     display: flex;
     flex-direction: column;
+    gap: 2Px;
   }
 
   .hero-value-title {
     font-size: 15Px;
     font-weight: 700;
-    color: var(--ink-900);
+    color: #ffffff;
   }
 
   .hero-value-sub {
     font-size: 13.5Px;
-    color: var(--ink-700);
-  }
-
-  .hero-geo {
-    position: absolute;
-    right: -60Px;
-    bottom: -60Px;
-    width: 260Px;
-    height: 260Px;
-    border-radius: 64Px;
-    background: var(--accent-butter);
-    opacity: 0.85;
-    transform: rotate(14deg);
-  }
-
-  .hero-geo2 {
-    position: absolute;
-    right: 120Px;
-    bottom: 120Px;
-    width: 48Px;
-    height: 48Px;
-    border-radius: 50%;
-    background: var(--ink-900);
+    line-height: 1.6;
+    color: rgba(255, 255, 255, 0.72);
   }
 
   .login-right {
@@ -569,7 +588,7 @@
   .login-col {
     max-width: 420Px;
     background: transparent;
-    box-shadow: none;
+    border: 0;
     padding: 0;
   }
 
@@ -579,9 +598,14 @@
 
   .login-col .login-card {
     background: var(--surface-card);
-    border-radius: 28Px;
+    border: 1Px solid var(--hairline);
+    border-radius: 10Px;
     padding: 24Px;
-    box-shadow: 0 8Px 24Px rgba(20, 21, 26, 0.05);
+  }
+
+  .login-back {
+    left: auto;
+    right: 40Px;
   }
 
   .login-banner {
@@ -589,138 +613,6 @@
     right: 40Px;
     margin-left: 0;
     width: 420Px;
-  }
-}
-/* #endif */
-
-/* =========================================================
-   V3.0 色彩层（2026-11-26）：品牌渐变按钮 / 彩色背景 / 品牌标 / 返回门头页
-   ========================================================= */
-.brand-mark-sky {
-  background: #b9b0ff;
-}
-
-.brand-mark-butter {
-  background: var(--butter-500);
-}
-
-.brand-mark-dot {
-  background: var(--brand-600);
-}
-
-.btn-login {
-  background: var(--grad-brand);
-  box-shadow: 0 16px 34px -14px rgba(91, 76, 240, 0.6);
-
-  &.is-pressed {
-    background: #18191e;
-  }
-
-  &.is-disabled {
-    opacity: 0.45;
-    box-shadow: none;
-  }
-}
-
-.btn-code {
-  background: var(--brand-50);
-  color: var(--brand-700);
-
-  &.is-pressed {
-    background: var(--brand-100);
-  }
-}
-
-.agree-check.is-on {
-  background: var(--brand-600);
-  border-color: var(--brand-600);
-}
-
-.agree-link {
-  color: var(--brand-700);
-}
-
-.sent-tip {
-  background: var(--mint-50);
-  color: var(--mint-700);
-}
-
-/* #ifdef h5 */
-.login-page {
-  background:
-    radial-gradient(60% 40% at 0% 0%, rgba(185, 176, 255, 0.55) 0%, rgba(185, 176, 255, 0) 70%),
-    radial-gradient(50% 35% at 100% 10%, rgba(255, 194, 217, 0.55) 0%, rgba(255, 194, 217, 0) 70%),
-    var(--bg-canvas);
-}
-
-.login-back {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44Px;
-  padding: 0 14Px;
-  margin-bottom: 8Px;
-  border-radius: 999Px;
-  font-size: 14Px;
-  font-weight: 600;
-  color: var(--brand-700);
-  background: rgba(255, 255, 255, 0.7);
-  cursor: pointer;
-}
-
-@media (min-width: 768px) {
-  .login-right {
-    position: relative;
-  }
-
-  .login-col {
-    max-width: 480Px;
-  }
-
-  .login-back {
-    position: absolute;
-    left: 32Px;
-    top: 24Px;
-  }
-}
-
-@media (min-width: 1100px) {
-  .login-hero {
-    background: var(--grad-hero);
-    color: #ffffff;
-  }
-
-  .login-hero .brand-name,
-  .hero-title,
-  .hero-value-title {
-    color: #ffffff;
-  }
-
-  .hero-sub,
-  .hero-value-sub {
-    color: rgba(255, 255, 255, 0.9);
-  }
-
-  .hero-dot {
-    background: #ffffff;
-    color: var(--brand-700);
-  }
-
-  .hero-geo {
-    background: rgba(255, 209, 102, 0.9);
-  }
-
-  .hero-geo2 {
-    background: rgba(255, 255, 255, 0.9);
-  }
-
-  .login-back {
-    left: auto;
-    right: 40Px;
-  }
-
-  .login-col {
-    max-width: 440Px;
   }
 }
 /* #endif */

@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { Text, View } from '@tarojs/components'
 import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
-import { getCachedUser, waitForLogin } from '../../services/api'
+import { getCachedUser, isDemoAccount, waitForLogin } from '../../services/api'
 import { getReviewSummary, listSets } from '../../services/study/studyApi'
 import { go, studyUrl } from '../../services/study/routes'
 import { setSubtitle } from '../../services/study/reviewModel'
@@ -10,7 +10,6 @@ import { setNavDueCount } from '../../components/SideNav/navBadge'
 import ResponsiveNav from '../../components/ResponsiveNav'
 import IcpFooter from '../../components/IcpFooter'
 import GradingNotice from '../../components/GradingNotice'
-import DemoBanner from '../../components/DemoBanner'
 import LineIcon from '../../components/LineIcon'
 import EmptyState from '../../components/EmptyState'
 import { usePageEnter, useStaggerIn } from '../../components/motion'
@@ -22,6 +21,8 @@ export default function TodayPage() {
   const [sets, setSets] = useState<LearningSetItem[] | null>(null)
   const [dockVisible, setDockVisible] = useState(true)
   const nickname = getCachedUser()?.nickname || '同学'
+  // V4.4：体验账号不提供导入入口
+  const demo = isDemoAccount()
   const rootRef = usePageEnter<HTMLDivElement>(summary !== null || sets !== null)
   const draftsRef = useStaggerIn<HTMLDivElement>(summary !== null)
   const setsRef = useStaggerIn<HTMLDivElement>(sets !== null)
@@ -57,7 +58,6 @@ export default function TodayPage() {
         </View>
       </View>
 
-      <DemoBanner />
       <GradingNotice active={dockVisible} />
 
       <View className='wb-grid is-split'>
@@ -112,17 +112,19 @@ export default function TodayPage() {
         </View>
 
         <View className='wb-col'>
-          <View className='wb-card wb-card-sky'>
-            <View className='wb-row'>
-              <View className='wb-col'>
-                <Text className='wb-item-title'>导入新资料</Text>
-                <Text className='wb-item-meta'>一篇文章、一本书，或讲义 + 配套答案</Text>
-              </View>
-              <View className='wb-btn is-small' onClick={() => go(studyUrl.importPage())}>
-                <Text>导入</Text>
+          {demo ? null : (
+            <View className='wb-card wb-card-sky today-import'>
+              <View className='wb-row'>
+                <View className='wb-col'>
+                  <Text className='wb-item-title'>导入新资料</Text>
+                  <Text className='wb-item-meta'>一篇文章、一本书，或讲义 + 配套答案</Text>
+                </View>
+                <View className='wb-btn is-small' onClick={() => go(studyUrl.importPage())}>
+                  <Text>导入</Text>
+                </View>
               </View>
             </View>
-          </View>
+          )}
 
           <View className='wb-section-title'>
             <LineIcon name='layers' size={18} />
@@ -131,7 +133,11 @@ export default function TodayPage() {
           {sets === null ? (
             <SkelRows rows={2} />
           ) : sets.length === 0 ? (
-            <EmptyState icon='upload' title='还没有学习集' desc='导入一份资料，就能开始闭卷练习' actionText='去导入' onAction={() => go(studyUrl.importPage())} />
+            demo ? (
+              <EmptyState icon='layers' title='还没有学习集' desc='示例学习集正在准备，稍后刷新看看' />
+            ) : (
+              <EmptyState icon='upload' title='还没有学习集' desc='导入一份资料，就能开始闭卷练习' actionText='去导入' onAction={() => go(studyUrl.importPage())} />
+            )
           ) : (
             <View ref={setsRef} className='wb-card'>
               {sets.slice(0, 4).map((s) => (
